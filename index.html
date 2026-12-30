@@ -367,10 +367,27 @@ try{
 }
 
 function rebuildRecords(){
-  RECORDS = [];
+  // 모든 파일의 레코드를 모으고, 중복 제거(같은 문서번호+날짜+시간+업체+단계+입회점은 1건만)
+  const all = [];
   Object.keys(FILES).forEach(fid=>{
     const f = FILES[fid];
-    (f.records||[]).forEach(r=>{ r.fileId=fid; RECORDS.push(r); });
+    (f.records||[]).forEach(r=>{ r.fileId=fid; all.push(r); });
+  });
+  // 중복 키: docNo가 있으면 docNo 우선, 없으면 (date+time+partner+stage+point+item)
+  const seen = new Map();
+  // 최신 업로드 우선: fileId 역순 정렬(업로드 시점 내림차순) — FILES는 삽입 순이므로 뒤가 더 최신
+  const fids = Object.keys(FILES).sort((a,b)=>(FILES[b].uploadedAt||0)-(FILES[a].uploadedAt||0));
+  const fidOrder = {}; fids.forEach((fid,i)=>fidOrder[fid]=i);
+  all.sort((a,b)=> fidOrder[b.fileId]-fidOrder[a.fileId]);
+  RECORDS = [];
+  all.forEach(r=>{
+    const key = (r.docNo&&r.docNo.trim())
+      ? 'doc:'+r.docNo.trim()
+      : ['k',r.date,r.time,r.partner,r.stage,r.step,r.point,(r.item||'').slice(0,30)].join('|');
+    if(!seen.has(key)){
+      seen.set(key, true);
+      RECORDS.push(r);
+    }
   });
 }
 
