@@ -425,12 +425,18 @@ function normTimeStr(s){
   return s;
 }
 function dateStr(v){
-  if(v instanceof Date) return v.toISOString().slice(0,10);
-  if(typeof v === 'number'){ const d=new Date(Math.round((v-25569)*86400*1000)); return d.toISOString().slice(0,10); }
+  if(v instanceof Date){
+    // KST 기준 날짜 추출 (toISOString은 UTC라 하루 밀림). Date.getUTC*는 cellDates가 UTC 자정을 줌
+    return v.getUTCFullYear()+'-'+String(v.getUTCMonth()+1).padStart(2,'0')+'-'+String(v.getUTCDate()).padStart(2,'0');
+  }
+  if(typeof v === 'number'){ const d=new Date(Math.round((v-25569)*86400*1000)); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); }
   return normDateStr(v);
 }
 function timeStr(v){
-  if(v instanceof Date) return v.toTimeString().slice(0,5);
+  if(v instanceof Date){
+    // 시간도 UTC 기준 추출 (SheetJS cellDates는 UTC 자정+시간)
+    return String(v.getUTCHours()).padStart(2,'0')+':'+String(v.getUTCMinutes()).padStart(2,'0');
+  }
   if(typeof v === 'number'){ const t=Math.round((v%1)*86400); const h=Math.floor(t/3600),m=Math.floor((t%3600)/60); return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
   return normTimeStr(v);
 }
@@ -472,7 +478,16 @@ function parseWorkbook(wb, fileName){
     }
   });
   out.forEach(r=>r.sortKey=(r.date||'')+' '+(r.time||''));
-  return out;
+  // 파싱 단계 중복 제거: 같은 시트에서 같은 행이 여러 번 읽히면 1건만 (no 우선, 없으면 docNo+date+time)
+  const seen = new Set();
+  const dedup = out.filter(r=>{
+    const k = r.no!=null ? r.discipline+'|'+r.stage+'|'+r.no
+              : r.docNo || (r.date+'|'+r.time+'|'+r.partner+'|'+r.item);
+    if(seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return dedup;
 }
 
 // ====== 업로드 ======
