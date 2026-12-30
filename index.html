@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>협력사 검측 스케줄 보드 (공유)</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --line:#e3e8f0; --text:#1f2937; --muted:#6b7280;
+    --primary:#1428a0; --primary-dark:#0f1d78; --accent:#0a8ce9;
+    --civil:#f59e0b; --mech:#3b82f6; --elec:#10b981;
+    --pre:#8b5cf6; --su:#ef4444;
+    --today:#fff7ed;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'맑은 고딕',Malgun Gothic,'Apple SD Gothic Neo',Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+  header{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;padding:18px 28px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+  header .h1{font-size:20px;font-weight:700;margin:0}
+  header .sub{font-size:12.5px;opacity:.85;margin-top:4px}
+  header .today{float:right;text-align:right;font-size:13px;opacity:.95}
+  header .today b{font-size:18px;display:block;font-weight:700}
+  .conn{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;margin-left:10px;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.15)}
+  .conn .dot{width:7px;height:7px;border-radius:50%;background:#fbbf24}
+  .conn.ok .dot{background:#34d399}
+  .conn.fail .dot{background:#f87171}
+  .wrap{max-width:1320px;margin:0 auto;padding:20px 24px 60px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .toolbar .lbl{font-size:12px;color:var(--muted);margin-right:4px}
+  select,input[type=date]{font-family:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);outline:none}
+  select:focus,input:focus{border-color:var(--accent)}
+  .drop{flex:1;display:flex;align-items:center;gap:10px;min-width:260px}
+  .dropzone{flex:1;border:1.5px dashed #c7d0e0;border-radius:8px;padding:10px 14px;font-size:12.5px;color:var(--muted);background:#fbfcff;cursor:pointer;text-align:center;transition:.15s}
+  .dropzone.drag{background:#eef4ff;border-color:var(--accent);color:var(--primary)}
+  .dropzone b{color:var(--primary)}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  .stat{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .stat .n{font-size:24px;font-weight:700;color:var(--primary)}
+  .stat .t{font-size:12px;color:var(--muted);margin-top:2px}
+  .stat.today .n{color:var(--su)}
+  .files{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:#eef1fb;border:1px solid #d7deef;border-radius:14px;padding:4px 10px;font-size:11.5px;color:var(--primary-dark)}
+  .chip .x{cursor:pointer;color:var(--muted);font-weight:700;border:none;background:none;font-size:13px;line-height:1}
+  .chip .x:hover{color:var(--su)}
+  .chip .meta{font-size:10.5px;color:var(--muted)}
+  section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  section h2{margin:0 0 12px;font-size:15px;font-weight:700;color:var(--primary-dark);display:flex;align-items:center;gap:8px}
+  section h2 .cnt{font-size:12px;font-weight:500;color:var(--muted);background:#f1f4fa;padding:2px 8px;border-radius:10px}
+  .empty{padding:30px;text-align:center;color:var(--muted);font-size:13px}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .tab{font-family:inherit;font-size:13.5px;font-weight:600;padding:8px 18px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--muted);cursor:pointer}
+  .tab:hover{border-color:var(--accent)}
+  .tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+  .tab.pre.active{background:var(--pre);border-color:var(--pre)}
+  .tab.su.active{background:var(--su);border-color:var(--su)}
+  .tab .n{font-size:11px;font-weight:500;margin-left:4px;opacity:.85}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+  .card{border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:8px;padding:12px 14px;background:#fff}
+  .card.civil{border-left-color:var(--civil)}
+  .card.mech{border-left-color:var(--mech)}
+  .card.elec{border-left-color:var(--elec)}
+  .card .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .card .tm{font-size:16px;font-weight:700;color:var(--text)}
+  .card .partner{font-size:12px;font-weight:600;color:var(--primary-dark)}
+  .badges{display:flex;gap:4px;flex-wrap:wrap}
+  .badge{font-size:10.5px;padding:2px 7px;border-radius:10px;font-weight:600;white-space:nowrap}
+  .b-disc{color:#fff}
+  .b-civil{background:var(--civil)}
+  .b-mech{background:var(--mech)}
+  .b-elec{background:var(--elec)}
+  .b-pre{background:var(--pre);color:#fff}
+  .b-su{background:var(--su);color:#fff}
+  .b-step{background:#eef1fb;color:var(--primary-dark)}
+  .b-point{background:#fff7ed;color:#9a4f00;border:1px solid #fcd9a8}
+  .b-miss{background:#fee2e2;color:#b91c1c}
+  .b-ok{background:#dcfce7;color:#15803d}
+  .card .item{font-size:13px;font-weight:600;margin:4px 0 2px}
+  .card .loc{font-size:11.5px;color:var(--muted);white-space:pre-line}
+  .card .contact{font-size:11px;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);white-space:pre-line}
+  .card .doc{font-size:10.5px;color:#94a3b8;margin-top:4px;word-break:break-all}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  thead th{background:#f8fafc;color:#475569;font-weight:600;text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);position:sticky;top:0;cursor:pointer;white-space:nowrap}
+  thead th:hover{background:#eef2f7}
+  tbody td{padding:7px 10px;border-bottom:1px solid #eef2f7;vertical-align:top}
+  tbody tr.today-row{background:var(--today)}
+  tbody tr:hover{background:#f8fafc}
+  td .badge{margin-right:3px}
+  td .it{font-weight:600;display:block;margin-bottom:2px}
+  td .loc{color:var(--muted);font-size:11.5px;white-space:pre-line}
+  td .doc{font-size:10.5px;color:#94a3b8;word-break:break-all}
+  .sort-asc::after{content:" ▲";font-size:9px}
+  .sort-desc::after{content:" ▼";font-size:9px}
+  footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:10px}
+  .legend span{display:flex;align-items:center;gap:4px}
+  .legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:12px 20px;border-radius:8px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.25);z-index:999;opacity:0;transition:.3s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="today">오늘 <b id="todayDate">-</b><span id="todayDow">-</span></div>
+  <h1 class="h1">협력사 검측 스케줄 보드 <span style="font-size:13px;font-weight:500;opacity:.85">(오늘·내일 · 공유)</span>
+    <span class="conn" id="conn"><span class="dot"></span><span id="connTxt">연결 중</span></span>
+  </h1>
+  <div class="sub">Samsung E&amp;A · P5 FAB2 그린동 · 각 협력사가 올리면 실시간 전체 공유 · 잘못 올린 파일은 ✕로 개별 삭제</div>
+</header>
+
+<div class="wrap">
+  <div class="toolbar">
+    <div class="drop">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept=".xlsx,.xls" multiple style="display:none">
+        📁 협력사 검사계획 엑셀을 <b>드래그 또는 클릭</b>하여 업로드 (여러 장 동시 가능)
+      </label>
+    </div>
+  </div>
+
+  <div class="files" id="fileChips"></div>
+  <div id="warnBox" style="display:none"></div>
+
+  <div class="stats">
+    <div class="stat"><div class="n" id="stTotal">0</div><div class="t">표시 검측 건수 (오늘·내일)</div></div>
+    <div class="stat today"><div class="n" id="stToday">0</div><div class="t">오늘 입회 일정</div></div>
+    <div class="stat"><div class="n" id="stPartner">0</div><div class="t">참여 협력사</div></div>
+    <div class="stat"><div class="n" id="stFiles">0</div><div class="t">업로드 파일</div></div>
+  </div>
+
+  <div class="toolbar">
+    <div><span class="lbl">단계</span>
+      <div class="tabs" style="display:inline-flex;margin:0">
+        <button class="tab active" data-stage="" id="tabAll">전체 <span class="n" id="cAll">0</span></button>
+        <button class="tab pre" data-stage="사전" id="tabPre">사전검측 <span class="n" id="cPre">0</span></button>
+        <button class="tab su" data-stage="감리" id="tabSu">감리검측 <span class="n" id="cSu">0</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div><span class="lbl">분야</span><select id="fDisc"><option value="">전체</option><option value="토목·건축">토목·건축</option><option value="기계·배관">기계·배관</option><option value="전기·제어">전기·제어</option></select></div>
+    <div><span class="lbl">협력사</span><select id="fPartner"><option value="">전체</option></select></div>
+    <div><span class="lbl">날짜</span><input type="date" id="fDate"></div>
+    <button class="tab active" id="todayBtn" style="background:var(--primary);color:#fff;border-color:var(--primary)">오늘만</button>
+    <button class="tab" id="resetBtn">필터 해제</button>
+  </div>
+
+  <section>
+    <h2>⏰ 오늘의 입회 일정 <span class="cnt" id="todayCnt">0건</span></h2>
+    <div id="todayCards"></div>
+  </section>
+
+  <section>
+    <h2>📋 <span id="boardTitle">전체 검측 스케줄</span> <span class="cnt" id="allCnt">0건</span></h2>
+    <div style="overflow-x:auto;max-height:560px">
+      <table id="boardTable">
+        <thead>
+          <tr>
+            <th data-k="date">날짜/시간</th>
+            <th data-k="stage">단계</th>
+            <th data-k="discipline">분야</th>
+            <th data-k="partner">협력사</th>
+            <th data-k="step">검측단계</th>
+            <th>검측사항 / 위치</th>
+            <th>입회점</th>
+            <th>입회자</th>
+            <th>담당자 연락처</th>
+            <th>문서번호</th>
+            <th>파일</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--civil)"></i>토목·건축</span>
+      <span><i style="background:var(--mech)"></i>기계·배관</span>
+      <span><i style="background:var(--elec)"></i>전기·제어</span>
+      <span><i style="background:var(--pre)"></i>사전</span>
+      <span><i style="background:var(--su)"></i>감리</span>
+      <span><i style="background:#fff7ed;border:1px solid #fcd9a8"></i>오늘 행</span>
+    </div>
+  </section>
+
+  <footer>※ 데이터는 Firebase Realtime Database에 저장되어 모든 사용자에게 실시간 공유됩니다. 잘못 올린 파일은 파일 칩의 ✕로 삭제하세요.</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ====== Firebase 설정 ======
+const firebaseConfig = {
+  apiKey: "AIzaSyBupd6E2NVys2rxUa3x8iI0iN5QhIRU5W0",
+  authDomain: "p5-fab2-inspection.firebaseapp.com",
+  databaseURL: "https://p5-fab2-inspection-default-rtdb.firebaseio.com",
+  projectId: "p5-fab2-inspection",
+  storageBucket: "p5-fab2-inspection.firebasestorage.app",
+  messagingSenderId: "837734543577",
+  appId: "1:837734543577:web:3afd233062b7826cf98ec8"
+};
+
+// ====== 협력사 정식명 매핑 ======
+const PARTNERS = [
+  { name:'성우이앤씨',    aliases:['성우','성우이앤씨','(유)성우이앤씨'], disc:'토목·건축' },
+  { name:'진응건설',      aliases:['진응','진응건설','(주)진응건설'], disc:'토목·건축' },
+  { name:'한성패브콘',    aliases:['한성','한성패브콘','(주)한성패브콘','한성pb콘','한성크린텍'], disc:'토목·건축' },
+  { name:'강우건설',      aliases:['강우','강우건설','(주)강우건설'], disc:'토목·건축' },
+  { name:'대전사',        aliases:['대전사','(주)대전사'], disc:'전기·제어' },
+  { name:'제이에스플랜트', aliases:['제이에스플랜트','JS플랜트','JS','제이에스','(주)제이에스플랜트'], disc:'기계·배관' },
+  { name:'하나엔비텍',    aliases:['하나엔비텍','(주)하나엔비텍','하나엔비'], disc:'기계·배관' },
+  { name:'블렛스인더스트리', aliases:['블렛스인더스트리','블렛스','(주)블렛스인더스트리'], disc:'전기·제어' },
+];
+function normKey(s){ return String(s||'').replace(/\(유\)|\(주\)/gi,'').replace(/\s/g,'').toLowerCase().trim(); }
+const PARTNER_MAP = {};
+PARTNERS.forEach(p => { p.aliases.forEach(a => { PARTNER_MAP[normKey(a)] = p; }); });
+function normalizePartner(raw){
+  if(!raw) return { name:'', disc:'' };
+  const k = normKey(raw);
+  if(PARTNER_MAP[k]) return PARTNER_MAP[k];
+  for(const p of PARTNERS){ for(const a of p.aliases){ if(k===normKey(a)) return p; } }
+  return { name: String(raw).trim(), disc:'', unknown:true };
+}
+
+// ====== 날짜/시간 (KST) ======
+const DOW = ['일','월','화','수','목','금','토'];
+function kstNow(){ const n=new Date(); return new Date(n.getTime()+(9*60-n.getTimezoneOffset())*60000); }
+const todayStr = (() => { return kstNow().toISOString().slice(0,10); })();
+const tomorrowStr = (() => { return new Date(kstNow().getTime()+86400000).toISOString().slice(0,10); })();
+function fmtToday(){
+  const k=kstNow();
+  $('todayDate').textContent = k.toISOString().slice(0,10);
+  $('todayDow').textContent = '(' + DOW[k.getDay()] + ')';
+}
+
+// ====== 상태 ======
+let FILES = {};      // fileId -> {name, uploadedAt, records:[]}
+let RECORDS = [];    // flat records (each has fileId)
+let fStage = '';     // 탭: 전체/사전/감리
+let sortKey = 'date';
+let sortDir = 1;
+let fbReady = false;
+
+const $ = id => document.getElementById(id);
+
+// ====== Firebase 초기화 ======
+try{
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  window._db = db;
+  // 연결 상태 감지
+  db.ref('.info/connected').on('value', s=>{
+    const c = s.val();
+    const el = $('conn');
+    if(c){ el.className='conn ok'; $('connTxt').textContent='실시간 연결됨'; fbReady=true; }
+    else if(fbReady){ el.className='conn fail'; $('connTxt').textContent='재연결 중'; }
+  });
+  // 업로드 실시간 수신
+  db.ref('uploads').on('value', snap=>{
+    FILES = snap.val() || {};
+    rebuildRecords();
+    render();
+  }, err=>{
+    $('conn').className='conn fail';
+    $('connTxt').textContent='연결 실패';
+    alert('Firebase 연결 실패: '+err.message+'\n\nRealtime Database를 만드셨는지, databaseURL이 맞는지 확인하세요.\n콘솔: Build → Realtime Database');
+  });
+}catch(e){
+  $('conn').className='conn fail';
+  $('connTxt').textContent='초기화 실패';
+  console.error(e);
+}
+
+function rebuildRecords(){
+  RECORDS = [];
+  Object.keys(FILES).forEach(fid=>{
+    const f = FILES[fid];
+    (f.records||[]).forEach(r=>{ r.fileId=fid; RECORDS.push(r); });
+  });
+}
+
+// ====== 엑셀 파싱 (유연: 시트명 약식 + 헤더명 매핑) ======
+function parseSheetName(name){
+  let stage='', disc='';
+  if(/사전/.test(name)) stage='사전';
+  else if(/감리/.test(name)) stage='감리';
+  if(/토목|건축|토건/.test(name)) disc='토목·건축';
+  else if(/기계|배관/.test(name)) disc='기계·배관';
+  else if(/전기|제어/.test(name)) disc='전기·제어';
+  return { discipline:disc, stage };
+}
+function dateStr(v){
+  if(v instanceof Date) return v.toISOString().slice(0,10);
+  if(typeof v === 'number'){ const d=new Date(Math.round((v-25569)*86400*1000)); return d.toISOString().slice(0,10); }
+  return v? String(v).trim():'';
+}
+function timeStr(v){
+  if(v instanceof Date) return v.toTimeString().slice(0,5);
+  if(typeof v === 'number'){ const t=Math.round((v%1)*86400); const h=Math.floor(t/3600),m=Math.floor((t%3600)/60); return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
+  return v? String(v).trim():'';
+}
+const HEADER_MAP = {
+  '번호':'no','PH':'ph','검측단계':'step','검측날짜':'date','검측요일':'weekday','검측시간':'time',
+  '대분류':'cat1','중분류':'cat2','소분류':'cat3','입회점':'point','입회자':'attendee',
+  '협력업체명':'partner','문서번호':'docNo','검측사항':'item','검측물량':'qty','위치':'location',
+  '시공담당연락처':'siteContact','협력업체담당자연락처':'partnerContact'
+};
+function parseWorkbook(wb, fileName){
+  const out=[];
+  wb.SheetNames.forEach(sn=>{
+    const ws=wb.Sheets[sn];
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});
+    const {discipline,stage}=parseSheetName(sn);
+    let hi=rows.findIndex(r=>r&&r[0]==='번호');
+    if(hi<0) return;
+    const hdr=rows[hi].map(h=>String(h||'').replace(/\s/g,'').trim());
+    const col={};
+    hdr.forEach((h,i)=>{ if(HEADER_MAP[h]) col[HEADER_MAP[h]]=i; });
+    for(let i=hi+1;i<rows.length;i++){
+      const r=rows[i];
+      if(!r||r[0]==null) continue;
+      const get=k => col[k]!==undefined && col[k]<r.length ? r[col[k]] : null;
+      const rawPartner=(get('partner')||'').toString().trim();
+      if(!rawPartner) continue;
+      const p=normalizePartner(rawPartner);
+      out.push({
+        discipline, stage,
+        no:get('no'), ph:get('ph')||'', step:(get('step')||'').toString().trim(),
+        date:dateStr(get('date')), weekday:get('weekday')||'', time:timeStr(get('time')),
+        cat1:get('cat1')||'', cat2:get('cat2')||'', cat3:get('cat3')||'',
+        point:(get('point')||'').toString().replace(/\n/g,' '), attendee:(get('attendee')||'').toString().trim(),
+        partner:p.name, partnerRaw:rawPartner, partnerDisc:p.disc, partnerUnknown:!!p.unknown,
+        qty:get('qty')||'', docNo:get('docNo')||'', item:get('item')||'', location:get('location')||'',
+        siteContact:get('siteContact')||'', partnerContact:get('partnerContact')||'',
+        sortKey:''
+      });
+    }
+  });
+  out.forEach(r=>r.sortKey=(r.date||'')+' '+(r.time||''));
+  return out;
+}
+
+// ====== 업로드 ======
+function addFile(file){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+      const recs=parseWorkbook(wb,file.name);
+      if(!recs.length){ toast('❌ "'+file.name+'" 에서 협력업체명이 있는 데이터를 찾지 못했습니다.'); return; }
+      const future = recs.filter(r=>r.date===todayStr||r.date===tomorrowStr);
+      const ref=window._db.ref('uploads').push();
+      ref.set({name:file.name, uploadedAt:Date.now(), records:recs}).then(()=>{
+        if(future.length===0) toast('⚠ "'+file.name+'" 업로드됐지만 오늘·내일 날짜 건이 없습니다. (과거/미래 날짜 '+recs.length+'건 저장됨)');
+        else toast('✅ "'+file.name+'" 업로드 완료 (오늘·내일 '+future.length+'건 / 전체 '+recs.length+'건)');
+      }).catch(err=>toast('저장 실패: '+err.message));
+    }catch(err){ toast('파싱 오류: '+file.name+' - '+err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ====== 파일 삭제 ======
+window.removeFile=function(fid){
+  const f=FILES[fid];
+  if(!f) return;
+  if(!confirm('파일 "'+f.name+'" 을(를) 삭제하시겠습니까?\n이 파일의 검측 '+((f.records||[]).length)+'건이 모두 삭제됩니다.')) return;
+  window._db.ref('uploads/'+fid).remove().then(()=>toast('🗑 "'+f.name+'" 삭제 완료')).catch(e=>toast('삭제 실패: '+e.message));
+};
+window.clearAll=function(){
+  if(!confirm('주의: 저장된 모든 파일/검측을 삭제합니다.')) return;
+  window._db.ref('uploads').remove().then(()=>toast('전체 초기화 완료'));
+};
+
+// ====== 렌더링 ======
+function inRange(r){ return r.date===todayStr || r.date===tomorrowStr; }
+function getDisplayRecords(){
+  const di=$('fDisc').value, pa=$('fPartner').value, da=$('fDate').value;
+  let list=RECORDS.filter(inRange);
+  if(fStage) list=list.filter(r=>r.stage===fStage);
+  if(di) list=list.filter(r=>r.discipline===di);
+  if(pa) list=list.filter(r=>r.partner===pa);
+  if(da) list=list.filter(r=>r.date===da);
+  return list.sort((a,b)=> sortKey==='date' ? a.sortKey.localeCompare(b.sortKey)*sortDir
+       : (String(a[sortKey]||'').localeCompare(String(b[sortKey]||''))*sortDir));
+}
+function discClass(d){ return d.includes('토목')?'civil':d.includes('기계')?'mech':'elec'; }
+function discBadge(d){ const c=discClass(d); return `<span class="badge b-disc b-${c}">${d}</span>`; }
+function stepBadge(s){ return s==='사전'?'<span class="badge b-pre">사전</span>':s==='감리'?'<span class="badge b-su">감리</span>':''; }
+function attendBadge(a){ if(!a) return ''; if(a==='미입회') return ' <span class="badge b-miss">미입회</span>'; return ' <span class="badge b-ok">'+a+'</span>'; }
+function pointBadge(p){ return p? `<span class="badge b-point">${p}</span>`:''; }
+function partnerNameCell(r){
+  let html=`<b>${r.partner}</b>`;
+  if(r.partnerRaw && r.partnerRaw!==r.partner) html+=`<br><span style="color:#94a3b8;font-size:10.5px">(${r.partnerRaw})</span>`;
+  if(r.partnerUnknown) html+=` <span class="badge b-miss">미등록</span>`;
+  return html;
+}
+function renderWarn(){
+  const unknowns=[...new Set(RECORDS.filter(inRange).filter(r=>r.partnerUnknown).map(r=>r.partnerRaw||r.partner))];
+  const box=$('warnBox');
+  if(!unknowns.length){ box.style.display='none'; box.innerHTML=''; return; }
+  box.style.cssText='background:#fff7ed;border:1px solid #fcd9a8;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:#9a4f00;display:block';
+  box.innerHTML=`<b>⚠ 미등록 협력사 ${unknowns.length}개</b> — 가이드에 없는 업체명. 매핑 추가 또는 원본 확인:<br>`+
+    unknowns.map(u=>`<span style="display:inline-block;margin:4px 6px 0 0;padding:2px 8px;background:#fff;border:1px solid #fcd9a8;border-radius:10px">${u}</span>`).join('');
+}
+function renderStats(){
+  const base=RECORDS.filter(inRange);
+  const disp=getDisplayRecords();
+  $('stTotal').textContent=disp.length;
+  $('stToday').textContent=base.filter(r=>r.date===todayStr).length;
+  $('stPartner').textContent=new Set(base.map(r=>r.partner)).size;
+  $('stFiles').textContent=Object.keys(FILES).length;
+  // 탭 카운트
+  $('cAll').textContent=base.length;
+  $('cPre').textContent=base.filter(r=>r.stage==='사전').length;
+  $('cSu').textContent=base.filter(r=>r.stage==='감리').length;
+}
+function renderTodayCards(){
+  let list=RECORDS.filter(r=>r.date===todayStr);
+  if(fStage) list=list.filter(r=>r.stage===fStage);
+  list=list.sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
+  $('todayCnt').textContent=list.length+'건';
+  const box=$('todayCards');
+  if(!list.length){ box.innerHTML='<div class="empty">오늘 입회 예정된 검측이 없습니다.</div>'; return; }
+  box.className='cards';
+  box.innerHTML=list.map(r=>`
+    <div class="card ${discClass(r.discipline)}">
+      <div class="top"><div class="tm">${r.time||''}</div><div class="badges">${discBadge(r.discipline)}${stepBadge(r.stage)}${pointBadge(r.point)}${attendBadge(r.attendee)}</div></div>
+      <div class="partner">${r.partner}${r.partnerUnknown?' <span class="badge b-miss">미등록</span>':''} · ${r.ph} ${r.step}</div>
+      <div class="item">${r.item||r.cat2||''}</div>
+      <div class="loc">${r.location||''}</div>
+      <div class="contact">시공: ${r.siteContact||'-'} / 협력사: ${r.partnerContact||'-'}</div>
+      <div class="doc">${r.docNo||''}</div>
+    </div>`).join('');
+}
+function renderTable(){
+  const list=getDisplayRecords();
+  $('allCnt').textContent=list.length+'건';
+  $('boardTitle').textContent = fStage==='사전'?'사전검측 스케줄':fStage==='감리'?'감리검측 스케줄':'전체 검측 스케줄';
+  const tb=$('tbody');
+  if(!list.length){ tb.innerHTML='<tr><td colspan="11" class="empty">표시할 검측이 없습니다. 파일을 업로드하거나 필터를 확인하세요.</td></tr>'; return; }
+  tb.innerHTML=list.map(r=>{
+    const isToday=r.date===todayStr;
+    const fn = FILES[r.fileId]? FILES[r.fileId].name : '';
+    return `<tr class="${isToday?'today-row':''}">
+      <td><b>${r.date||'-'}</b>${r.weekday?('('+r.weekday+')'):''}<br><b style="color:var(--primary)">${r.time||''}</b></td>
+      <td>${stepBadge(r.stage)}</td>
+      <td>${discBadge(r.discipline)}</td>
+      <td>${partnerNameCell(r)}</td>
+      <td><span class="badge b-step">${r.step||''}</span></td>
+      <td><span class="it">${r.item||r.cat2||''}</span><span class="loc">${r.location||''}</span></td>
+      <td>${pointBadge(r.point)}</td>
+      <td>${r.attendee?attendBadge(r.attendee):'-'}</td>
+      <td style="font-size:11px;white-space:pre-line;color:var(--muted)">${r.siteContact||''}${r.partnerContact?'\n'+r.partnerContact:''}</td>
+      <td><span class="doc">${r.docNo||''}</span></td>
+      <td style="font-size:10.5px;color:#94a3b8">${fn?fn.slice(0,18)+(fn.length>18?'…':''):''}</td>
+    </tr>`;
+  }).join('');
+}
+function renderFileChips(){
+  const arr=Object.entries(FILES).sort((a,b)=>(b[1].uploadedAt||0)-(a[1].uploadedAt||0));
+  $('fileChips').innerHTML=arr.map(([fid,f])=>{
+    const dt=f.uploadedAt?new Date(f.uploadedAt).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+    return `<span class="chip">📄 ${f.name} <span class="meta">(${(f.records||[]).length}건 ${dt})</span> <button class="x" onclick="removeFile('${fid}')" title="이 파일만 삭제">✕</button></span>`;
+  }).join('');
+}
+function updatePartnerFilter(){
+  const partners=[...new Set(RECORDS.filter(inRange).map(r=>r.partner))].sort();
+  const cur=$('fPartner').value;
+  $('fPartner').innerHTML='<option value="">전체</option>'+partners.map(p=>`<option value="${p}">${p}</option>`).join('');
+  if(partners.includes(cur)) $('fPartner').value=cur;
+}
+function render(){ renderWarn(); renderStats(); renderTodayCards(); renderTable(); renderFileChips(); updatePartnerFilter(); }
+
+// ====== Toast ======
+let toastT;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),3500); }
+
+// ====== 이벤트 ======
+$('fileInput').addEventListener('change', e=>{ [...e.target.files].forEach(addFile); e.target.value=''; });
+const dz=$('dropzone');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');}));
+dz.addEventListener('drop',e=>{ [...e.dataTransfer.files].forEach(addFile); });
+
+document.querySelectorAll('.tab[data-stage]').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab[data-stage]').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  fStage=t.dataset.stage;
+  render();
+}));
+$('fDisc').addEventListener('change',render);
+$('fPartner').addEventListener('change',render);
+$('fDate').addEventListener('change',render);
+$('todayBtn').addEventListener('click',()=>{ $('fDate').value=todayStr; render(); });
+$('resetBtn').addEventListener('click',()=>{ $('fDisc').value='';$('fPartner').value='';$('fDate').value=''; render(); });
+document.querySelectorAll('thead th[data-k]').forEach(th=>{
+  th.addEventListener('click',()=>{
+    const k=th.dataset.k;
+    if(sortKey===k) sortDir*=-1; else { sortKey=k; sortDir=1; }
+    document.querySelectorAll('thead th').forEach(t=>t.classList.remove('sort-asc','sort-desc'));
+    th.classList.add(sortDir>0?'sort-asc':'sort-desc');
+    render();
+  });
+});
+
+// ====== 시작 ======
+fmtToday();
+render();
+</script>
+</body>
+</html>
