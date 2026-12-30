@@ -495,7 +495,7 @@ function addFile(file){
   const reader=new FileReader();
   reader.onload=e=>{
     try{
-      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:false});
       const recs=parseWorkbook(wb,file.name);
       if(!recs.length){ toast('❌ "'+file.name+'" 에서 협력업체명이 있는 데이터를 찾지 못했습니다.'); return; }
       const inWindow = recs.filter(r=>r.date && r.date>=minDateStr && r.date<=maxDateStr);
