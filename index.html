@@ -103,7 +103,7 @@
 <body>
 <header>
   <div class="today">오늘 <b id="todayDate">-</b><span id="todayDow">-</span></div>
-  <h1 class="h1">협력사 검측 스케줄 보드 <span style="font-size:13px;font-weight:500;opacity:.85">(오늘·내일 · 공유)</span>
+  <h1 class="h1">협력사 검측 스케줄 보드 <span style="font-size:13px;font-weight:500;opacity:.85">(최근 7일 · 공유)</span>
     <span class="conn" id="conn"><span class="dot"></span><span id="connTxt">연결 중</span></span>
   </h1>
   <div class="sub">Samsung E&amp;A · P5 FAB2 그린동 · 각 협력사가 올리면 실시간 전체 공유 · 잘못 올린 파일은 ✕로 개별 삭제</div>
@@ -123,7 +123,7 @@
   <div id="warnBox" style="display:none"></div>
 
   <div class="stats">
-    <div class="stat"><div class="n" id="stTotal">0</div><div class="t">표시 검측 건수 (오늘·내일)</div></div>
+    <div class="stat"><div class="n" id="stTotal">0</div><div class="t">표시 검측 건수 (최근 7일)</div></div>
     <div class="stat today"><div class="n" id="stToday">0</div><div class="t">오늘 입회 일정</div></div>
     <div class="stat"><div class="n" id="stPartner">0</div><div class="t">참여 협력사</div></div>
     <div class="stat"><div class="n" id="stFiles">0</div><div class="t">업로드 파일</div></div>
@@ -184,7 +184,7 @@
     </div>
   </section>
 
-  <footer>※ 데이터는 Firebase Realtime Database에 저장되어 모든 사용자에게 실시간 공유됩니다. 잘못 올린 파일은 파일 칩의 ✕로 삭제하세요.</footer>
+  <footer>※ 데이터는 Firebase Realtime Database에 저장되어 모든 사용자에게 실시간 공유됩니다. 표시 기간: 오늘 ±3일. 7일 이상 지난 파일은 자동 삭제됩니다. 잘못 올린 파일은 파일 칩의 ✕로 삭제하세요.</footer>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -224,9 +224,16 @@ function normalizePartner(raw){
 
 // ====== 날짜/시간 (KST) ======
 const DOW = ['일','월','화','수','목','금','토'];
-function kstNow(){ const n=new Date(); return new Date(n.getTime()+(9*60-n.getTimezoneOffset())*60000); }
+// KST(UTC+9) 현재 시각. 브라우저 로컬 시간대와 무관하게 절대 instant에 9시간 더함.
+function kstNow(){ return new Date(Date.now() + 9*3600*1000); }
+const MS_DAY = 86400000;
 const todayStr = (() => { return kstNow().toISOString().slice(0,10); })();
-const tomorrowStr = (() => { return new Date(kstNow().getTime()+86400000).toISOString().slice(0,10); })();
+// 표시 범위: 오늘 기준 ±3일 (최근 7일치)
+const RANGE_DAYS = 3;
+const minDateStr = (() => { return new Date(kstNow().getTime()-RANGE_DAYS*MS_DAY).toISOString().slice(0,10); })();
+const maxDateStr = (() => { return new Date(kstNow().getTime()+RANGE_DAYS*MS_DAY).toISOString().slice(0,10); })();
+// 보관 기간: 7일 (이 기간 지난 파일은 자동 삭제)
+const KEEP_DAYS = 7;
 function fmtToday(){
   const k=kstNow();
   $('todayDate').textContent = k.toISOString().slice(0,10);
@@ -258,7 +265,18 @@ try{
   // 업로드 실시간 수신
   db.ref('uploads').on('value', snap=>{
     FILES = snap.val() || {};
+    // 자동 정리: 7일 이상 지난 파일은 삭제 (업로드 시점 기준)
+    cleanupOldFiles();
     rebuildRecords();
+    // 진단 로그
+    console.log('[진단] FILES keys:', Object.keys(FILES));
+    console.log('[진단] RECORDS 수:', RECORDS.length);
+    if(RECORDS.length){
+      console.log('[진단] 첫 레코드:', RECORDS[0]);
+      console.log('[진단] todayStr:', todayStr, 'minDate:', minDateStr, 'maxDate:', maxDateStr);
+      console.log('[진단] 날짜별 분포:', RECORDS.reduce((a,r)=>{a[r.date]=(a[r.date]||0)+1;return a;},{}));
+      console.log('[진단] inRange 건수:', RECORDS.filter(inRange).length);
+    }
     render();
   }, err=>{
     $('conn').className='conn fail';
@@ -289,15 +307,35 @@ function parseSheetName(name){
   else if(/전기|제어/.test(name)) disc='전기·제어';
   return { discipline:disc, stage };
 }
+// 날짜 문자열 정규화: "2026.12.30", "2026/12/30", "2026-12-30", "2026.12.30 08:00" 등 -> "2026-12-30"
+function normDateStr(s){
+  if(!s) return '';
+  s = String(s).trim();
+  // 이미 ISO 형식
+  let m = s.match(/^(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);
+  if(m) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  // 엑셀 시리얼 숫자(정수)
+  if(/^\d{5,}$/.test(s)){ const n=parseInt(s,10); const d=new Date(Math.round((n-25569)*86400*1000)); return d.toISOString().slice(0,10); }
+  return s;
+}
+function normTimeStr(s){
+  if(!s) return '';
+  s = String(s).trim();
+  let m = s.match(/(\d{1,2}):(\d{2})/);
+  if(m) return m[1].padStart(2,'0')+':'+m[2];
+  // 엑셀 시리얼(소수)에서 시간만
+  if(/^\d+\.\d+$/.test(s)){ const n=parseFloat(s); const t=Math.round((n%1)*86400); const h=Math.floor(t/3600),mm=Math.floor((t%3600)/60); return String(h).padStart(2,'0')+':'+String(mm).padStart(2,'0'); }
+  return s;
+}
 function dateStr(v){
   if(v instanceof Date) return v.toISOString().slice(0,10);
   if(typeof v === 'number'){ const d=new Date(Math.round((v-25569)*86400*1000)); return d.toISOString().slice(0,10); }
-  return v? String(v).trim():'';
+  return normDateStr(v);
 }
 function timeStr(v){
   if(v instanceof Date) return v.toTimeString().slice(0,5);
   if(typeof v === 'number'){ const t=Math.round((v%1)*86400); const h=Math.floor(t/3600),m=Math.floor((t%3600)/60); return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
-  return v? String(v).trim():'';
+  return normTimeStr(v);
 }
 const HEADER_MAP = {
   '번호':'no','PH':'ph','검측단계':'step','검측날짜':'date','검측요일':'weekday','검측시간':'time',
@@ -348,11 +386,11 @@ function addFile(file){
       const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
       const recs=parseWorkbook(wb,file.name);
       if(!recs.length){ toast('❌ "'+file.name+'" 에서 협력업체명이 있는 데이터를 찾지 못했습니다.'); return; }
-      const future = recs.filter(r=>r.date===todayStr||r.date===tomorrowStr);
+      const inWindow = recs.filter(r=>r.date && r.date>=minDateStr && r.date<=maxDateStr);
       const ref=window._db.ref('uploads').push();
       ref.set({name:file.name, uploadedAt:Date.now(), records:recs}).then(()=>{
-        if(future.length===0) toast('⚠ "'+file.name+'" 업로드됐지만 오늘·내일 날짜 건이 없습니다. (과거/미래 날짜 '+recs.length+'건 저장됨)');
-        else toast('✅ "'+file.name+'" 업로드 완료 (오늘·내일 '+future.length+'건 / 전체 '+recs.length+'건)');
+        if(inWindow.length===0) toast('⚠ "'+file.name+'" 업로드됐지만 표시기간(±3일) 내 건이 없습니다. (전체 '+recs.length+'건 저장됨, 7일 후 자동 삭제)');
+        else toast('✅ "'+file.name+'" 업로드 완료 (표시 '+inWindow.length+'건 / 전체 '+recs.length+'건)');
       }).catch(err=>toast('저장 실패: '+err.message));
     }catch(err){ toast('파싱 오류: '+file.name+' - '+err.message); }
   };
@@ -360,6 +398,21 @@ function addFile(file){
 }
 
 // ====== 파일 삭제 ======
+// 7일 이상 지난 파일 자동 삭제 (업로드 시점 기준)
+function cleanupOldFiles(){
+  if(!window._db) return;
+  const cutoff = Date.now() - KEEP_DAYS*MS_DAY;
+  let removed = 0;
+  Object.keys(FILES).forEach(fid=>{
+    const f = FILES[fid];
+    const uploadedAt = f.uploadedAt || 0;
+    if(uploadedAt && uploadedAt < cutoff){
+      window._db.ref('uploads/'+fid).remove();
+      removed++;
+    }
+  });
+  if(removed>0) console.log('[정리] 7일 이상 지난 파일 '+removed+'개 자동 삭제');
+}
 window.removeFile=function(fid){
   const f=FILES[fid];
   if(!f) return;
@@ -372,7 +425,7 @@ window.clearAll=function(){
 };
 
 // ====== 렌더링 ======
-function inRange(r){ return r.date===todayStr || r.date===tomorrowStr; }
+function inRange(r){ return r.date && r.date>=minDateStr && r.date<=maxDateStr; }
 function getDisplayRecords(){
   const di=$('fDisc').value, pa=$('fPartner').value, da=$('fDate').value;
   let list=RECORDS.filter(inRange);
