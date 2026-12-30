@@ -276,6 +276,13 @@ const MS_DAY = 86400000;
 function dateLocalStr(d){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
+// 날짜 문자열(YYYY-MM-DD)의 요일 반환 (KST 기준, 로컬 시간대 무관)
+function weekdayOf(dateStr){
+  if(!dateStr) return '';
+  const [y,m,d]=dateStr.split('-').map(Number);
+  const dt=new Date(y,m-1,d);
+  return DOW[dt.getDay()];
+}
 const todayStr = (() => { const k=kstNow(); return dateLocalStr(new Date(k.getFullYear(),k.getMonth(),k.getDate())); })();
 // 주 범위(월~토) 계산. offsetWeeks: 0=이번주, 1=차주, -1=지난주
 function getWeekRange(offsetWeeks){
@@ -566,7 +573,7 @@ function renderSection(tbodyId, stage){
     const isToday=r.date===todayStr;
     const fn = FILES[r.fileId]? FILES[r.fileId].name : '';
     return `<tr class="${isToday?'today-row':''}">
-      <td><b>${r.date||'-'}</b>${r.weekday?('('+r.weekday+')'):''}<br><b style="color:var(--primary)">${r.time||''}</b></td>
+      <td><b>${r.date||'-'}</b>${r.date?'('+weekdayOf(r.date)+')':''}<br><b style="color:var(--primary)">${r.time||''}</b></td>
       <td>${discBadge(r.discipline)}</td>
       <td>${partnerNameCell(r)}</td>
       <td><span class="badge b-step">${r.step||''}</span></td>
