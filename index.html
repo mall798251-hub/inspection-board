@@ -384,7 +384,9 @@ function rebuildRecords(){
   RECORDS = [];
   all.forEach(r=>{
     const norm = s => String(s||'').trim().replace(/\s+/g,'').toUpperCase();
-    const key = [r.date, r.time, norm(r.partner), norm(r.item), r.stage].join('|');
+    // 시간 정규화: '9:00' -> '09:00'
+    const normTime = t => { const m=String(t||'').trim().match(/^(\d{1,2}):(\d{2})/); return m? m[1].padStart(2,'0')+':'+m[2] : norm(t); };
+    const key = [r.date, normTime(r.time), norm(r.partner), norm(r.item), r.stage].join('|');
     if(!seen.has(key)){
       seen.set(key, true);
       RECORDS.push(r);
