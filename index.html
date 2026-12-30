@@ -369,23 +369,22 @@ try{
 }
 
 function rebuildRecords(){
-  // 모든 파일의 레코드를 모으고, 중복 제거(같은 문서번호+날짜+시간+업체+단계+입회점은 1건만)
+  // 모든 파일의 레코드를 모으고, 중복 제거
   const all = [];
   Object.keys(FILES).forEach(fid=>{
     const f = FILES[fid];
     (f.records||[]).forEach(r=>{ r.fileId=fid; all.push(r); });
   });
-  // 중복 키: docNo가 있으면 docNo 우선, 없으면 (date+time+partner+stage+point+item)
+  // 중복 키: 날짜+시간+업체+검측사항+단계(사전/감리). 문서번호는 공백/대소문자 차이로 중복 잡기 어려워 제외.
+  // 같은 날짜/시간/업체/항목이면 사전·감리 여부와 무관하게 1건만 (단, 사전과 감리는 stage가 다르므로 각각 1건씩 가능)
   const seen = new Map();
-  // 최신 업로드 우선: fileId 역순 정렬(업로드 시점 내림차순) — FILES는 삽입 순이므로 뒤가 더 최신
   const fids = Object.keys(FILES).sort((a,b)=>(FILES[b].uploadedAt||0)-(FILES[a].uploadedAt||0));
   const fidOrder = {}; fids.forEach((fid,i)=>fidOrder[fid]=i);
   all.sort((a,b)=> fidOrder[b.fileId]-fidOrder[a.fileId]);
   RECORDS = [];
   all.forEach(r=>{
-    const key = (r.docNo&&r.docNo.trim())
-      ? 'doc:'+r.docNo.trim()
-      : ['k',r.date,r.time,r.partner,r.stage,r.step,r.point,(r.item||'').slice(0,30)].join('|');
+    const norm = s => String(s||'').trim().replace(/\s+/g,'').toUpperCase();
+    const key = [r.date, r.time, norm(r.partner), norm(r.item), r.stage].join('|');
     if(!seen.has(key)){
       seen.set(key, true);
       RECORDS.push(r);
