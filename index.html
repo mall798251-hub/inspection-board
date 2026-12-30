@@ -66,6 +66,23 @@
   .card .partner{font-size:12px;font-weight:600;color:var(--primary-dark)}
   .badges{display:flex;gap:4px;flex-wrap:wrap}
   .badge{font-size:10.5px;padding:2px 7px;border-radius:10px;font-weight:600;white-space:nowrap}
+/* 달력 뷰 */
+.cal-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+@media(max-width:1100px){.cal-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.cal-grid{grid-template-columns:repeat(2,1fr)}}
+.cal-day{border:1px solid var(--line);border-radius:8px;background:#fff;min-height:140px;display:flex;flex-direction:column}
+.cal-day.today{border:2px solid var(--su);background:#fff7ed}
+.cal-day .dhead{padding:6px 10px;background:#f1f4fa;border-bottom:1px solid var(--line);font-weight:700;font-size:12.5px;color:var(--primary-dark);display:flex;justify-content:space-between;align-items:center}
+.cal-day.today .dhead{background:#fee2e2;color:#b91c1c}
+.cal-day .dhead .dow{font-size:11px;color:var(--muted);font-weight:600}
+.cal-day .dhead .dnum{font-size:14px}
+.cal-day .dbody{padding:6px;flex:1;overflow-y:auto;max-height:360px}
+.cal-item{border-left:3px solid var(--primary);border-radius:4px;background:#f8fafc;padding:5px 7px;margin-bottom:5px;font-size:11px}
+.cal-item.pre{border-left-color:var(--pre)}
+.cal-item.su{border-left-color:var(--su)}
+.cal-item .it-tm{font-weight:700;color:var(--primary)}
+.cal-item .it-pt{font-weight:600;color:var(--text);margin:1px 0}
+.cal-item .it-meta{color:var(--muted);font-size:10.5px;white-space:pre-line}
   .b-disc{color:#fff}
   .b-civil{background:var(--civil)}
   .b-mech{background:var(--mech)}
@@ -123,18 +140,18 @@
   <div id="warnBox" style="display:none"></div>
 
   <div class="stats">
-    <div class="stat"><div class="n" id="stTotal">0</div><div class="t">표시 검측 건수 (최근 7일)</div></div>
+    <div class="stat"><div class="n" id="stTotal">0</div><div class="t">표시 검측 건수</div></div>
     <div class="stat today"><div class="n" id="stToday">0</div><div class="t">오늘 입회 일정</div></div>
     <div class="stat"><div class="n" id="stPartner">0</div><div class="t">참여 협력사</div></div>
     <div class="stat"><div class="n" id="stFiles">0</div><div class="t">업로드 파일</div></div>
   </div>
 
   <div class="toolbar">
-    <div><span class="lbl">단계</span>
+    <div><span class="lbl">기간</span>
       <div class="tabs" style="display:inline-flex;margin:0">
-        <button class="tab active" data-stage="" id="tabAll">전체 <span class="n" id="cAll">0</span></button>
-        <button class="tab pre" data-stage="사전" id="tabPre">사전검측 <span class="n" id="cPre">0</span></button>
-        <button class="tab su" data-stage="감리" id="tabSu">감리검측 <span class="n" id="cSu">0</span></button>
+        <button class="tab active" data-week="this" id="tabWeekThis">이번 주 <span class="n" id="cWeekThis">0</span></button>
+        <button class="tab pre" data-week="next" id="tabWeekNext">차주 <span class="n" id="cWeekNext">0</span></button>
+        <button class="tab su" data-week="all" id="tabWeekAll">전체 <span class="n" id="cWeekAll">0</span></button>
       </div>
     </div>
   </div>
@@ -152,14 +169,18 @@
     <div id="todayCards"></div>
   </section>
 
-  <section>
-    <h2>📋 <span id="boardTitle">전체 검측 스케줄</span> <span class="cnt" id="allCnt">0건</span></h2>
-    <div style="overflow-x:auto;max-height:560px">
-      <table id="boardTable">
+  <section id="calendarSection">
+    <h2 style="color:var(--pre)">📅 <span id="calTitle">차주 검측계획 (달력)</span> <span class="cnt" id="calCnt">0건</span></h2>
+    <div id="calendarView"></div>
+  </section>
+
+  <div id="tableViews">
+    <h2 style="color:var(--pre)">📋 사전검측 현황 <span class="cnt" id="preCnt">0건</span></h2>
+    <div style="overflow-x:auto;max-height:480px">
+      <table id="preTable">
         <thead>
           <tr>
             <th data-k="date">날짜/시간</th>
-            <th data-k="stage">단계</th>
             <th data-k="discipline">분야</th>
             <th data-k="partner">협력사</th>
             <th data-k="step">검측단계</th>
@@ -171,7 +192,30 @@
             <th>파일</th>
           </tr>
         </thead>
-        <tbody id="tbody"></tbody>
+        <tbody id="preBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 style="color:var(--su)">📋 감리검측 현황 <span class="cnt" id="suCnt">0건</span></h2>
+    <div style="overflow-x:auto;max-height:480px">
+      <table id="suTable">
+        <thead>
+          <tr>
+            <th data-k="date">날짜/시간</th>
+            <th data-k="discipline">분야</th>
+            <th data-k="partner">협력사</th>
+            <th data-k="step">검측단계</th>
+            <th>검측사항 / 위치</th>
+            <th>입회점</th>
+            <th>입회자</th>
+            <th>담당자 연락처</th>
+            <th>문서번호</th>
+            <th>파일</th>
+          </tr>
+        </thead>
+        <tbody id="suBody"></tbody>
       </table>
     </div>
     <div class="legend">
@@ -183,8 +227,9 @@
       <span><i style="background:#fff7ed;border:1px solid #fcd9a8"></i>오늘 행</span>
     </div>
   </section>
+  </div><!-- /tableViews -->
 
-  <footer>※ 데이터는 Firebase Realtime Database에 저장되어 모든 사용자에게 실시간 공유됩니다. 표시 기간: 오늘 ±3일. 7일 이상 지난 파일은 자동 삭제됩니다. 잘못 올린 파일은 파일 칩의 ✕로 삭제하세요.</footer>
+  <footer>※ 데이터는 Firebase Realtime Database에 저장되어 모든 사용자에게 실시간 공유됩니다. 표시 기간: 이번 주 / 차주 / 전체(오늘~차주 토). 14일 이상 지난 파일은 자동 삭제됩니다. 잘못 올린 파일은 파일 칩의 ✕로 삭제하세요.</footer>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -227,23 +272,48 @@ const DOW = ['일','월','화','수','목','금','토'];
 // KST(UTC+9) 현재 시각. 브라우저 로컬 시간대와 무관하게 절대 instant에 9시간 더함.
 function kstNow(){ return new Date(Date.now() + 9*3600*1000); }
 const MS_DAY = 86400000;
-const todayStr = (() => { return kstNow().toISOString().slice(0,10); })();
-// 표시 범위: 오늘 기준 ±3일 (최근 7일치)
-const RANGE_DAYS = 3;
-const minDateStr = (() => { return new Date(kstNow().getTime()-RANGE_DAYS*MS_DAY).toISOString().slice(0,10); })();
-const maxDateStr = (() => { return new Date(kstNow().getTime()+RANGE_DAYS*MS_DAY).toISOString().slice(0,10); })();
-// 보관 기간: 7일 (이 기간 지난 파일은 자동 삭제)
-const KEEP_DAYS = 7;
+// 날짜 문자열은 toISOString() 사용 금지(시간대 밀림). 항상 로컬 날짜 부분으로.
+function dateLocalStr(d){
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+const todayStr = (() => { const k=kstNow(); return dateLocalStr(new Date(k.getFullYear(),k.getMonth(),k.getDate())); })();
+// 주 범위(월~토) 계산. offsetWeeks: 0=이번주, 1=차주, -1=지난주
+function getWeekRange(offsetWeeks){
+  const k = kstNow();
+  const kstDate = new Date(k.getFullYear(), k.getMonth(), k.getDate());
+  const kstDay = kstDate.getDay();
+  const monday = new Date(kstDate.getFullYear(), kstDate.getMonth(), kstDate.getDate() - (kstDay===0?6:kstDay-1));
+  const targetMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + offsetWeeks*7);
+  const saturday = new Date(targetMonday.getFullYear(), targetMonday.getMonth(), targetMonday.getDate() + 5);
+  return { min: dateLocalStr(targetMonday), max: dateLocalStr(saturday) };
+}
+const THIS_WEEK = getWeekRange(0);
+const NEXT_WEEK = getWeekRange(1);
+// 표시 범위 (주 탭에 따라 동적 변경). 기본=이번주
+let weekMode = 'this'; // 'this' | 'next' | 'all'
+let minDateStr = THIS_WEEK.min;
+let maxDateStr = THIS_WEEK.max;
+function applyWeekMode(){
+  if(weekMode==='this'){ minDateStr=THIS_WEEK.min; maxDateStr=THIS_WEEK.max; }
+  else if(weekMode==='next'){ minDateStr=NEXT_WEEK.min; maxDateStr=NEXT_WEEK.max; }
+  else { // all: ±3일 유지 (오늘~차주 토 = 오늘부터 다음주 토)
+    minDateStr = todayStr;
+    maxDateStr = NEXT_WEEK.max;
+  }
+}
+applyWeekMode();
+// 보관 기간: 14일 (차주까지 보관 여유)
+const KEEP_DAYS = 14;
 function fmtToday(){
   const k=kstNow();
-  $('todayDate').textContent = k.toISOString().slice(0,10);
-  $('todayDow').textContent = '(' + DOW[k.getDay()] + ')';
+  const kd=new Date(k.getFullYear(),k.getMonth(),k.getDate());
+  $('todayDate').textContent = dateLocalStr(kd);
+  $('todayDow').textContent = '(' + DOW[kd.getDay()] + ')';
 }
 
 // ====== 상태 ======
 let FILES = {};      // fileId -> {name, uploadedAt, records:[]}
 let RECORDS = [];    // flat records (each has fileId)
-let fStage = '';     // 탭: 전체/사전/감리
 let sortKey = 'date';
 let sortDir = 1;
 let fbReady = false;
@@ -389,7 +459,7 @@ function addFile(file){
       const inWindow = recs.filter(r=>r.date && r.date>=minDateStr && r.date<=maxDateStr);
       const ref=window._db.ref('uploads').push();
       ref.set({name:file.name, uploadedAt:Date.now(), records:recs}).then(()=>{
-        if(inWindow.length===0) toast('⚠ "'+file.name+'" 업로드됐지만 표시기간(±3일) 내 건이 없습니다. (전체 '+recs.length+'건 저장됨, 7일 후 자동 삭제)');
+        if(inWindow.length===0) toast('⚠ "'+file.name+'" 업로드됐지만 표시기간 내 건이 없습니다. (전체 '+recs.length+'건 저장됨, 14일 후 자동 삭제)');
         else toast('✅ "'+file.name+'" 업로드 완료 (표시 '+inWindow.length+'건 / 전체 '+recs.length+'건)');
       }).catch(err=>toast('저장 실패: '+err.message));
     }catch(err){ toast('파싱 오류: '+file.name+' - '+err.message); }
@@ -426,10 +496,10 @@ window.clearAll=function(){
 
 // ====== 렌더링 ======
 function inRange(r){ return r.date && r.date>=minDateStr && r.date<=maxDateStr; }
-function getDisplayRecords(){
+// 분야/협력사/날짜 필터 적용한 리스트 (stage 제외)
+function getFilteredRecords(){
   const di=$('fDisc').value, pa=$('fPartner').value, da=$('fDate').value;
   let list=RECORDS.filter(inRange);
-  if(fStage) list=list.filter(r=>r.stage===fStage);
   if(di) list=list.filter(r=>r.discipline===di);
   if(pa) list=list.filter(r=>r.partner===pa);
   if(da) list=list.filter(r=>r.date===da);
@@ -438,7 +508,6 @@ function getDisplayRecords(){
 }
 function discClass(d){ return d.includes('토목')?'civil':d.includes('기계')?'mech':'elec'; }
 function discBadge(d){ const c=discClass(d); return `<span class="badge b-disc b-${c}">${d}</span>`; }
-function stepBadge(s){ return s==='사전'?'<span class="badge b-pre">사전</span>':s==='감리'?'<span class="badge b-su">감리</span>':''; }
 function attendBadge(a){ if(!a) return ''; if(a==='미입회') return ' <span class="badge b-miss">미입회</span>'; return ' <span class="badge b-ok">'+a+'</span>'; }
 function pointBadge(p){ return p? `<span class="badge b-point">${p}</span>`:''; }
 function partnerNameCell(r){
@@ -457,19 +526,23 @@ function renderWarn(){
 }
 function renderStats(){
   const base=RECORDS.filter(inRange);
-  const disp=getDisplayRecords();
-  $('stTotal').textContent=disp.length;
+  const preCnt = base.filter(r=>r.stage==='사전').length;
+  const suCnt = base.filter(r=>r.stage==='감리').length;
+  $('stTotal').textContent=base.length;
   $('stToday').textContent=base.filter(r=>r.date===todayStr).length;
   $('stPartner').textContent=new Set(base.map(r=>r.partner)).size;
   $('stFiles').textContent=Object.keys(FILES).length;
-  // 탭 카운트
-  $('cAll').textContent=base.length;
-  $('cPre').textContent=base.filter(r=>r.stage==='사전').length;
-  $('cSu').textContent=base.filter(r=>r.stage==='감리').length;
+  $('preCnt').textContent=preCnt+'건';
+  $('suCnt').textContent=suCnt+'건';
+  $('cWeekThis').textContent=RECORDS.filter(r=>r.date>=THIS_WEEK.min && r.date<=THIS_WEEK.max).length;
+  $('cWeekNext').textContent=RECORDS.filter(r=>r.date>=NEXT_WEEK.min && r.date<=NEXT_WEEK.max).length;
+  $('cWeekAll').textContent=RECORDS.filter(r=>r.date>=todayStr && r.date<=NEXT_WEEK.max).length;
 }
 function renderTodayCards(){
+  const di=$('fDisc').value, pa=$('fPartner').value;
   let list=RECORDS.filter(r=>r.date===todayStr);
-  if(fStage) list=list.filter(r=>r.stage===fStage);
+  if(di) list=list.filter(r=>r.discipline===di);
+  if(pa) list=list.filter(r=>r.partner===pa);
   list=list.sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
   $('todayCnt').textContent=list.length+'건';
   const box=$('todayCards');
@@ -485,18 +558,15 @@ function renderTodayCards(){
       <div class="doc">${r.docNo||''}</div>
     </div>`).join('');
 }
-function renderTable(){
-  const list=getDisplayRecords();
-  $('allCnt').textContent=list.length+'건';
-  $('boardTitle').textContent = fStage==='사전'?'사전검측 스케줄':fStage==='감리'?'감리검측 스케줄':'전체 검측 스케줄';
-  const tb=$('tbody');
-  if(!list.length){ tb.innerHTML='<tr><td colspan="11" class="empty">표시할 검측이 없습니다. 파일을 업로드하거나 필터를 확인하세요.</td></tr>'; return; }
+function renderSection(tbodyId, stage){
+  const list = getFilteredRecords().filter(r=>r.stage===stage);
+  const tb=$(tbodyId);
+  if(!list.length){ tb.innerHTML='<tr><td colspan="10" class="empty">표시할 '+(stage==='사전'?'사전검측':'감리검측')+'이 없습니다.</td></tr>'; return; }
   tb.innerHTML=list.map(r=>{
     const isToday=r.date===todayStr;
     const fn = FILES[r.fileId]? FILES[r.fileId].name : '';
     return `<tr class="${isToday?'today-row':''}">
       <td><b>${r.date||'-'}</b>${r.weekday?('('+r.weekday+')'):''}<br><b style="color:var(--primary)">${r.time||''}</b></td>
-      <td>${stepBadge(r.stage)}</td>
       <td>${discBadge(r.discipline)}</td>
       <td>${partnerNameCell(r)}</td>
       <td><span class="badge b-step">${r.step||''}</span></td>
@@ -508,6 +578,54 @@ function renderTable(){
       <td style="font-size:10.5px;color:#94a3b8">${fn?fn.slice(0,18)+(fn.length>18?'…':''):''}</td>
     </tr>`;
   }).join('');
+}
+function renderTable(){
+  // 차주 모드: 달력 뷰 표시, 표 숨김. 그 외: 표 표시, 달력 숨김
+  const calSection=$('calendarSection');
+  const tableViews=$('tableViews');
+  if(weekMode==='next'){
+    calSection.style.display='block';
+    tableViews.style.display='none';
+    renderCalendar();
+  } else {
+    calSection.style.display='none';
+    tableViews.style.display='block';
+    renderSection('preBody','사전');
+    renderSection('suBody','감리');
+  }
+}
+// 달력 뷰 (월~토 6일 칼럼)
+function renderCalendar(){
+  const DOW_FULL=['일','월','화','수','목','금','토'];
+  const list=getFilteredRecords();
+  $('calCnt').textContent=list.length+'건';
+  // 차주 월~토 날짜 배열: NEXT_WEEK.min(YYYY-MM-DD)에서 +0~+5일 (문자열 덧셈으로 안전 계산)
+  const days=[];
+  {
+    const [yy,mm,dd]=NEXT_WEEK.min.split('-').map(Number);
+    const base=new Date(yy,mm-1,dd); // 로컬 자정
+    for(let i=0;i<6;i++){
+      const d=new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
+      days.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));
+    }
+  }
+  $('calTitle').textContent='차주 검측계획 ('+days[0]+' ~ '+days[5]+')';
+  const box=$('calendarView');
+  box.innerHTML='<div class="cal-grid">'+days.map(dateStr=>{
+    const dayList=list.filter(r=>r.date===dateStr).sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
+    const parts=dateStr.split('-');
+    const d=new Date(+parts[0],+parts[1]-1,+parts[2]); const dow=DOW_FULL[d.getDay()]; const dnum=parts[2];
+    const isToday=dateStr===todayStr;
+    return `<div class="cal-day ${isToday?'today':''}">
+      <div class="dhead"><span class="dow">${dow}</span><span class="dnum">${dnum}일</span></div>
+      <div class="dbody">${dayList.length?dayList.map(r=>`
+        <div class="cal-item ${r.stage==='사전'?'pre':'su'}">
+          <div class="it-tm">${r.time||''} ${r.stage==='사전'?'<span class="badge b-pre">사전</span>':'<span class="badge b-su">감리</span>'}</div>
+          <div class="it-pt">${r.partner} · ${r.step||''}</div>
+          <div class="it-meta">${r.item||r.cat2||''}${r.location?'\n📍 '+r.location:''}${r.attendee?'\n👤 '+r.attendee:''}</div>
+        </div>`).join(''):'<div style="color:var(--muted);font-size:11px;padding:8px;text-align:center">일정 없음</div>'}</div>
+    </div>`;
+  }).join('')+'</div>';
 }
 function renderFileChips(){
   const arr=Object.entries(FILES).sort((a,b)=>(b[1].uploadedAt||0)-(a[1].uploadedAt||0));
@@ -535,10 +653,11 @@ const dz=$('dropzone');
 ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');}));
 dz.addEventListener('drop',e=>{ [...e.dataTransfer.files].forEach(addFile); });
 
-document.querySelectorAll('.tab[data-stage]').forEach(t=>t.addEventListener('click',()=>{
-  document.querySelectorAll('.tab[data-stage]').forEach(x=>x.classList.remove('active'));
+document.querySelectorAll('.tab[data-week]').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab[data-week]').forEach(x=>x.classList.remove('active'));
   t.classList.add('active');
-  fStage=t.dataset.stage;
+  weekMode=t.dataset.week;
+  applyWeekMode();
   render();
 }));
 $('fDisc').addEventListener('change',render);
