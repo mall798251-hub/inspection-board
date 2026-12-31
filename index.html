@@ -1,836 +1,433 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>협력사 검측 스케줄 보드 (공유)</title>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>P5 FAB2 그린동 · 협력사 검측 스케줄 보드</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-5R0JmE8qgkQXevOjK4uK4fZUYfrU2RcoOgo3UAEobwR7rP3sDl0HTgrENhDErcSn" crossorigin="anonymous"></script>
 <style>
-  :root{
-    --bg:#f4f6fb; --card:#ffffff; --line:#e3e8f0; --text:#1f2937; --muted:#6b7280;
-    --primary:#1428a0; --primary-dark:#0f1d78; --accent:#0a8ce9;
-    --civil:#f59e0b; --mech:#3b82f6; --elec:#10b981;
-    --pre:#8b5cf6; --su:#ef4444;
-    --today:#fff7ed;
+  :root {
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --border: #e3e5e8;
+    --border-strong: #c9ccd1;
+    --text: #1a1a1a;
+    --text-2: #5b6068;
+    --text-3: #8a8f96;
+    --accent: #185fa5;
+    --accent-bg: #e6f1fb;
+    --danger: #a32d2d;
+    --danger-bg: #fcebeb;
+    --warn: #854f0b;
+    --warn-bg: #faeeda;
+    --ok: #0f6e56;
+    --ok-bg: #e1f5ee;
+    --radius: 8px;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
   }
-  *{box-sizing:border-box}
-  body{margin:0;font-family:'맑은 고딕',Malgun Gothic,'Apple SD Gothic Neo',Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
-  header{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;padding:18px 28px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
-  header .h1{font-size:20px;font-weight:700;margin:0}
-  header .sub{font-size:12.5px;opacity:.85;margin-top:4px}
-  header .today{float:right;text-align:right;font-size:13px;opacity:.95}
-  header .today b{font-size:18px;display:block;font-weight:700}
-  .conn{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;margin-left:10px;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.15)}
-  .conn .dot{width:7px;height:7px;border-radius:50%;background:#fbbf24}
-  .conn.ok .dot{background:#34d399}
-  .conn.fail .dot{background:#f87171}
-  .wrap{max-width:1320px;margin:0 auto;padding:20px 24px 60px}
-  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
-  .toolbar .lbl{font-size:12px;color:var(--muted);margin-right:4px}
-  select,input[type=date]{font-family:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);outline:none}
-  select:focus,input:focus{border-color:var(--accent)}
-  .drop{flex:1;display:flex;align-items:center;gap:10px;min-width:260px}
-  .dropzone{flex:1;border:1.5px dashed #c7d0e0;border-radius:8px;padding:10px 14px;font-size:12.5px;color:var(--muted);background:#fbfcff;cursor:pointer;text-align:center;transition:.15s}
-  .dropzone.drag{background:#eef4ff;border-color:var(--accent);color:var(--primary)}
-  .dropzone b{color:var(--primary)}
-  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-  .stat{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
-  .stat .n{font-size:24px;font-weight:700;color:var(--primary)}
-  .stat .t{font-size:12px;color:var(--muted);margin-top:2px}
-  .stat.today .n{color:var(--su)}
-  .files{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-  .chip{display:inline-flex;align-items:center;gap:6px;background:#eef1fb;border:1px solid #d7deef;border-radius:14px;padding:4px 10px;font-size:11.5px;color:var(--primary-dark)}
-  .chip .x{cursor:pointer;color:var(--muted);font-weight:700;border:none;background:none;font-size:13px;line-height:1}
-  .chip .x:hover{color:var(--su)}
-  .chip .meta{font-size:10.5px;color:var(--muted)}
-  section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
-  section h2{margin:0 0 12px;font-size:15px;font-weight:700;color:var(--primary-dark);display:flex;align-items:center;gap:8px}
-  section h2 .cnt{font-size:12px;font-weight:500;color:var(--muted);background:#f1f4fa;padding:2px 8px;border-radius:10px}
-  .empty{padding:30px;text-align:center;color:var(--muted);font-size:13px}
-  .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
-  .tab{font-family:inherit;font-size:13.5px;font-weight:600;padding:8px 18px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--muted);cursor:pointer}
-  .tab:hover{border-color:var(--accent)}
-  .tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
-  .tab.pre.active{background:var(--pre);border-color:var(--pre)}
-  .tab.su.active{background:var(--su);border-color:var(--su)}
-  .tab .n{font-size:11px;font-weight:500;margin-left:4px;opacity:.85}
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
-  .card{border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:8px;padding:12px 14px;background:#fff}
-  .card.civil{border-left-color:var(--civil)}
-  .card.mech{border-left-color:var(--mech)}
-  .card.elec{border-left-color:var(--elec)}
-  .card .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
-  .card .tm{font-size:16px;font-weight:700;color:var(--text)}
-  .card .partner{font-size:12px;font-weight:600;color:var(--primary-dark)}
-  .badges{display:flex;gap:4px;flex-wrap:wrap}
-  .badge{font-size:10.5px;padding:2px 7px;border-radius:10px;font-weight:600;white-space:nowrap}
-/* 달력 뷰 */
-.cal-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
-@media(max-width:1100px){.cal-grid{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:640px){.cal-grid{grid-template-columns:repeat(2,1fr)}}
-.cal-day{border:1px solid var(--line);border-radius:8px;background:#fff;min-height:140px;display:flex;flex-direction:column}
-.cal-day.today{border:2px solid var(--su);background:#fff7ed}
-.cal-day .dhead{padding:6px 10px;background:#f1f4fa;border-bottom:1px solid var(--line);font-weight:700;font-size:12.5px;color:var(--primary-dark);display:flex;justify-content:space-between;align-items:center}
-.cal-day.today .dhead{background:#fee2e2;color:#b91c1c}
-.cal-day .dhead .dow{font-size:11px;color:var(--muted);font-weight:600}
-.cal-day .dhead .dnum{font-size:14px}
-.cal-day .dbody{padding:6px;flex:1;overflow-y:auto;max-height:360px}
-.cal-item{border-left:3px solid var(--primary);border-radius:4px;background:#f8fafc;padding:5px 7px;margin-bottom:5px;font-size:11px}
-.cal-item.pre{border-left-color:var(--pre)}
-.cal-item.su{border-left-color:var(--su)}
-.cal-item .it-tm{font-weight:700;color:var(--primary)}
-.cal-item .it-pt{font-weight:600;color:var(--text);margin:1px 0}
-.cal-item .it-meta{color:var(--muted);font-size:10.5px;white-space:pre-line}
-  .b-disc{color:#fff}
-  .b-civil{background:var(--civil)}
-  .b-mech{background:var(--mech)}
-  .b-elec{background:var(--elec)}
-  .b-pre{background:var(--pre);color:#fff}
-  .b-su{background:var(--su);color:#fff}
-  .b-step{background:#eef1fb;color:var(--primary-dark)}
-  .b-point{background:#fff7ed;color:#9a4f00;border:1px solid #fcd9a8}
-  .b-miss{background:#fee2e2;color:#b91c1c}
-  .b-ok{background:#dcfce7;color:#15803d}
-  .card .item{font-size:13px;font-weight:600;margin:4px 0 2px}
-  .card .loc{font-size:11.5px;color:var(--muted);white-space:pre-line}
-  .card .contact{font-size:11px;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);white-space:pre-line}
-  .card .doc{font-size:10.5px;color:#94a3b8;margin-top:4px;word-break:break-all}
-  table{width:100%;border-collapse:collapse;font-size:12.5px}
-  thead th{background:#f8fafc;color:#475569;font-weight:600;text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);position:sticky;top:0;cursor:pointer;white-space:nowrap}
-  thead th:hover{background:#eef2f7}
-  tbody td{padding:7px 10px;border-bottom:1px solid #eef2f7;vertical-align:top}
-  tbody tr.today-row{background:var(--today)}
-  tbody tr:hover{background:#f8fafc}
-  td .badge{margin-right:3px}
-  td .it{font-weight:600;display:block;margin-bottom:2px}
-  td .loc{color:var(--muted);font-size:11.5px;white-space:pre-line}
-  td .doc{font-size:10.5px;color:#94a3b8;word-break:break-all}
-  .sort-asc::after{content:" ▲";font-size:9px}
-  .sort-desc::after{content:" ▼";font-size:9px}
-  footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
-  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:10px}
-  .legend span{display:flex;align-items:center;gap:4px}
-  .legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
-  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:12px 20px;border-radius:8px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.25);z-index:999;opacity:0;transition:.3s;pointer-events:none}
-  .toast.show{opacity:1}
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px; font-family: "Pretendard", -apple-system, "Segoe UI", Roboto, "Malgun Gothic", sans-serif;
+    background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--text-2); font-size: 13px; margin: 0 0 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 8px 14px; font-size: 13px; cursor: pointer; color: var(--text-2); border-right: 1px solid var(--border); }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  input[type=date], select {
+    padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+    font-size: 13px; color: var(--text);
+  }
+  .btn { padding: 7px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); cursor: pointer; font-size: 13px; color: var(--text); }
+  .btn:hover { background: #eef0f3; }
+  .stat-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; min-width: 110px; }
+  .stat .n { font-size: 20px; font-weight: 600; }
+  .stat .l { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+  .stat.acc .n { color: var(--accent); }
+  .stat.ok .n { color: var(--ok); }
+  .stat.warn .n { color: var(--warn); }
+
+  /* Drop zone */
+  .drop { border: 2px dashed var(--border-strong); border-radius: 12px; padding: 18px; text-align: center; cursor: pointer; background: var(--surface); margin-bottom: 12px; transition: .15s; }
+  .drop:hover { border-color: var(--accent); }
+  .drop.over { border-color: var(--accent); background: var(--accent-bg); }
+  .drop .ico { font-size: 22px; margin-bottom: 4px; }
+  .drop .t { font-weight: 600; }
+  .drop .h { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+  /* Upload list */
+  .uploads { margin-bottom: 14px; }
+  .up-item { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 6px; }
+  .up-item .fname { flex: 1; font-size: 13px; word-break: break-all; }
+  .up-item .meta { font-size: 11px; color: var(--text-3); }
+  .up-item .x { width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 6px; background: transparent; cursor: pointer; color: var(--danger); font-size: 15px; line-height: 1; }
+  .up-item .x:hover { background: var(--danger-bg); border-color: var(--danger); }
+
+  /* Day view */
+  .day-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .day-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .day-head .d { font-size: 17px; font-weight: 600; }
+  .day-head .wd { font-size: 13px; color: var(--text-2); }
+  .day-head .cnt { font-size: 12px; color: var(--text-3); margin-left: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #f7f8fa; font-weight: 600; color: var(--text-2); font-size: 11.5px; white-space: nowrap; }
+  td.time { font-family: var(--mono); white-space: nowrap; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .tag.h { background: var(--accent-bg); color: var(--accent); }
+  .tag.w { background: var(--warn-bg); color: var(--warn); }
+  .tag.in { background: var(--ok-bg); color: var(--ok); }
+  .tag.ms { background: #eef0f3; color: var(--text-2); }
+  .src { font-size: 10.5px; color: var(--text-3); }
+  .partner { font-weight: 600; }
+  .loc { color: var(--text-2); }
+  .empty { text-align: center; padding: 30px; color: var(--text-3); background: var(--surface); border: 1px dashed var(--border); border-radius: 12px; }
+
+  /* Week diary */
+  .week-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .day-col { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-height: 200px; }
+  .day-col.today { border-color: var(--accent); border-width: 2px; padding: 9px; }
+  .day-col .dh { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; }
+  .day-col .dh .wd { font-size: 11px; color: var(--text-3); font-weight: 400; }
+  .day-col .dh .c { font-size: 11px; color: var(--text-3); }
+  .ev { font-size: 11.5px; padding: 6px 7px; border-radius: 6px; margin-bottom: 5px; border-left: 3px solid var(--border-strong); background: #f7f8fa; cursor: default; }
+  .ev.h { border-left-color: var(--accent); }
+  .ev.w { border-left-color: var(--warn); }
+  .ev .et { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); }
+  .ev .ep { font-weight: 600; font-size: 11.5px; margin-top: 1px; }
+  .ev .ei { color: var(--text-2); font-size: 11px; }
+  @media (max-width: 900px) { .week-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
-<header>
-  <div class="today">오늘 <b id="todayDate">-</b><span id="todayDow">-</span></div>
-  <h1 class="h1">협력사 검측 스케줄 보드 <span style="font-size:13px;font-weight:500;opacity:.85">(최근 7일 · 공유)</span>
-    <span class="conn" id="conn"><span class="dot"></span><span id="connTxt">연결 중</span></span>
-  </h1>
-  <div class="sub">Samsung E&amp;A · P5 FAB2 그린동 · 각 협력사가 올리면 실시간 전체 공유 · 잘못 올린 파일은 ✕로 개별 삭제</div>
-</header>
+<h1>P5 FAB2 그린동 · 협력사 검측 스케줄 보드</h1>
+<p class="sub">PH1 · 엑셀을 드래그해 올리면 자동 반영 · 잘못 올린 파일은 X로 삭제 · 날짜 클릭 시 해당일/주간 전환</p>
 
-<div class="wrap">
-  <div class="toolbar">
-    <div class="drop">
-      <label class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept=".xlsx,.xls" multiple style="display:none">
-        📁 협력사 검사계획 엑셀을 <b>드래그 또는 클릭</b>하여 업로드 (여러 장 동시 가능)
-      </label>
-    </div>
+<div class="toolbar">
+  <div class="seg" id="viewSeg">
+    <button data-view="day" class="on">일일 보기</button>
+    <button data-view="week">주간 다이어리</button>
   </div>
-
-  <div class="files" id="fileChips"></div>
-  <div id="warnBox" style="display:none"></div>
-
-  <div class="stats">
-    <div class="stat"><div class="n" id="stTotal">0</div><div class="t">표시 검측 건수</div></div>
-    <div class="stat today"><div class="n" id="stToday">0</div><div class="t">오늘 입회 일정</div></div>
-    <div class="stat"><div class="n" id="stPartner">0</div><div class="t">참여 협력사</div></div>
-    <div class="stat"><div class="n" id="stFiles">0</div><div class="t">업로드 파일</div></div>
-  </div>
-
-  <div class="toolbar">
-    <div><span class="lbl">기간</span>
-      <div class="tabs" style="display:inline-flex;margin:0">
-        <button class="tab active" data-week="this" id="tabWeekThis">이번 주 <span class="n" id="cWeekThis">0</span></button>
-        <button class="tab pre" data-week="next" id="tabWeekNext">차주 <span class="n" id="cWeekNext">0</span></button>
-        <button class="tab su" data-week="all" id="tabWeekAll">전체 <span class="n" id="cWeekAll">0</span></button>
-      </div>
-    </div>
-  </div>
-
-  <div class="toolbar">
-    <div><span class="lbl">분야</span><select id="fDisc"><option value="">전체</option><option value="토목·건축">토목·건축</option><option value="기계·배관">기계·배관</option><option value="전기·제어">전기·제어</option></select></div>
-    <div><span class="lbl">협력사</span><select id="fPartner"><option value="">전체</option></select></div>
-    <div><span class="lbl">날짜</span><input type="date" id="fDate"></div>
-    <button class="tab active" id="todayBtn" style="background:var(--primary);color:#fff;border-color:var(--primary)">오늘만</button>
-    <button class="tab" id="resetBtn">필터 해제</button>
-    <button class="tab" id="dlXlsx" style="background:#10b981;color:#fff;border-color:#10b981">📥 엑셀 다운</button>
-    <button class="tab" id="dlPng" style="background:#0a8ce9;color:#fff;border-color:#0a8ce9">🖼 이미지 다운</button>
-  </div>
-
-  <section>
-    <h2>⏰ 오늘의 입회 일정 <span class="cnt" id="todayCnt">0건</span></h2>
-    <div id="todayCards"></div>
-  </section>
-
-  <section id="calendarSection">
-    <h2 style="color:var(--pre)">📅 <span id="calTitle">차주 검측계획 (달력)</span> <span class="cnt" id="calCnt">0건</span></h2>
-    <div id="calendarView"></div>
-  </section>
-
-  <div id="tableViews">
-    <h2 style="color:var(--pre)">📋 사전검측 현황 <span class="cnt" id="preCnt">0건</span></h2>
-    <div style="overflow-x:auto;max-height:480px">
-      <table id="preTable">
-        <thead>
-          <tr>
-            <th data-k="date">날짜/시간</th>
-            <th data-k="discipline">분야</th>
-            <th data-k="partner">협력사</th>
-            <th data-k="step">검측단계</th>
-            <th>검측사항 / 위치</th>
-            <th>입회점</th>
-            <th>입회자</th>
-            <th>담당자 연락처</th>
-            <th>문서번호</th>
-            <th>파일</th>
-          </tr>
-        </thead>
-        <tbody id="preBody"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section>
-    <h2 style="color:var(--su)">📋 감리검측 현황 <span class="cnt" id="suCnt">0건</span></h2>
-    <div style="overflow-x:auto;max-height:480px">
-      <table id="suTable">
-        <thead>
-          <tr>
-            <th data-k="date">날짜/시간</th>
-            <th data-k="discipline">분야</th>
-            <th data-k="partner">협력사</th>
-            <th data-k="step">검측단계</th>
-            <th>검측사항 / 위치</th>
-            <th>입회점</th>
-            <th>입회자</th>
-            <th>담당자 연락처</th>
-            <th>문서번호</th>
-            <th>파일</th>
-          </tr>
-        </thead>
-        <tbody id="suBody"></tbody>
-      </table>
-    </div>
-    <div class="legend">
-      <span><i style="background:var(--civil)"></i>토목·건축</span>
-      <span><i style="background:var(--mech)"></i>기계·배관</span>
-      <span><i style="background:var(--elec)"></i>전기·제어</span>
-      <span><i style="background:var(--pre)"></i>사전</span>
-      <span><i style="background:var(--su)"></i>감리</span>
-      <span><i style="background:#fff7ed;border:1px solid #fcd9a8"></i>오늘 행</span>
-    </div>
-  </section>
-  </div><!-- /tableViews -->
-
-  <footer>※ 데이터는 Firebase Realtime Database에 저장되어 모든 사용자에게 실시간 공유됩니다. 표시 기간: 이번 주 / 차주 / 전체(오늘~차주 토). 14일 이상 지난 파일은 자동 삭제됩니다. 잘못 올린 파일은 파일 칩의 ✕로 삭제하세요.</footer>
+  <input type="date" id="datePick" />
+  <button class="btn" id="todayBtn">오늘</button>
+  <button class="btn" id="prevDay">◀ 이전</button>
+  <button class="btn" id="nextDay">다음 ▶</button>
+  <select id="filterPartner"><option value="">전체 협력사</option></select>
+  <select id="filterMajor"><option value="">전체 분류</option></select>
 </div>
-<div class="toast" id="toast"></div>
+
+<div class="stat-row" id="statRow"></div>
+
+<div class="drop" id="drop">
+  <div class="ico">⬆</div>
+  <div class="t">엑셀 파일을 여기로 드래그 또는 클릭하여 선택</div>
+  <div class="h">주간(감리)·일일(명일/사전) 양식 모두 지원 · .xlsx .xls .csv</div>
+</div>
+<div class="uploads" id="uploads"></div>
+
+<div id="board"></div>
 
 <script>
-// ====== Firebase 설정 ======
-const firebaseConfig = {
-  apiKey: "AIzaSyBupd6E2NVys2rxUa3x8iI0iN5QhIRU5W0",
-  authDomain: "p5-fab2-inspection.firebaseapp.com",
-  databaseURL: "https://p5-fab2-inspection-default-rtdb.firebaseio.com",
-  projectId: "p5-fab2-inspection",
-  storageBucket: "p5-fab2-inspection.firebasestorage.app",
-  messagingSenderId: "837734543577",
-  appId: "1:837734543577:web:3afd233062b7826cf98ec8"
+const EMBED = [{"no":"1","ph":"PH1","stage":"입고","date":"2027-01-04","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0094-H","item":"PHC 파일 자재 검수","qty":"30EA","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간+일일"},{"no":"2","ph":"PH1","stage":"검측","date":"2027-01-04","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PTW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0019-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"3","ph":"PH1","stage":"검측","date":"2027-01-04","time":"13:30:00","major":"토건","mid":"PC공사","sub":"PC설치","point":"W","partner":"류명건설","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-류명-0004-W","item":"앙카프레임 설치검측","qty":"5EA","loc":"B1F K~L / 2~3열","siteContact":"이승민 프로 010-7674-1836","partnerContact":"최범석 과장 010-6359-6831","source":"주간+일일"},{"no":"4","ph":"PH1","stage":"검측","date":"2027-01-04","time":"13:30:00","major":"토건","mid":"PC공사","sub":"PC설치","point":"W","partner":"류명건설","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-류명-0006-W","item":"PC거푸집 설치 검측","qty":"3EA","loc":"B1F K~M / 1열","siteContact":"이승민 프로 010-7674-1836","partnerContact":"최범석 과장 010-6359-6831","source":"주간+일일"},{"no":"5","ph":"PH1","stage":"검측","date":"2027-01-05","time":"10:00:00","major":"토건","mid":"방수공사","sub":"자착식 고무계 아스팔트 복합방수 시공검사(H&E)","point":"H","partner":"강우건설㈜","docno":"[매몰]검측-P5FAB2그린동-PH1-방수공사-강우-014-H","item":"부틸고무시트방수-바탕면처리","qty":"","loc":"A/1-5","siteContact":"윤민구 프로 010-9974-3938","partnerContact":"박진령 소장 010-4344-4282","source":"주간(감리)"},{"no":"6","ph":"PH1","stage":"검측","date":"2027-01-05","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 시공검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"[매몰]검측-P5FAB2그린동-PH1-파일공사-성우-0048H","item":"설치 검사","qty":"","loc":"ZONE-7,ZONE-8,ZONE-11,ZONE-12","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"7","ph":"PH1","stage":"검측","date":"2027-01-05","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 시공검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"[매몰]검측-P5FAB2그린동-PH1-파일공사-성우-0049H","item":"두부정리 검사","qty":"","loc":"ZONE-7,ZONE-8,ZONE-11,ZONE-12","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"8","ph":"PH1","stage":"입고","date":"2027-01-05","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0095-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"9","ph":"PH1","stage":"입고","date":"2027-01-06","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0096-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"10","ph":"PH1","stage":"검측","date":"2027-01-06","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PTW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0020-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"11","ph":"PH1","stage":"검측","date":"2027-01-06","time":"10:00:00","major":"건축","mid":"철근콘크리트","sub":"버림 타설 후 면검사","point":"H","partner":"진응건설","docno":"검측-P5 FAB2그린동-PH1-철근콘크리트공사-진응-0017-H","item":"버림 타설 후 면검사","qty":"","loc":"그린동 1-1존, 2-1존, 3-2존, 4-1존 A-L / 1-9열","siteContact":"박상은 프로 010-4920-0487","partnerContact":"임형빈 과장 010-6578-5852","source":"주간(감리)"},{"no":"12","ph":"PH1","stage":"입고","date":"2027-01-07","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0097-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"13","ph":"PH1","stage":"검측","date":"2027-01-07","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PCW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0021-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"14","ph":"PH1","stage":"입고","date":"2027-01-08","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0098-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0488","partnerContact":"김현종 차장 010-4885-3152","source":"주간(감리)"},{"no":"15","ph":"PH1","stage":"검측","date":"2027-01-08","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PCW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0022-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"16","ph":"PH1","stage":"검측","date":"2027-01-08","time":"08:30:00","major":"건축","mid":"철근콘크리트","sub":"기초 타설 전 검사","point":"H","partner":"진응건설","docno":"검측-P5 FAB2그린동-PH1-철근콘크리트공사-진응-0018-H","item":"기초 타설 전 검사","qty":"","loc":"그린동 2-1존 C-J / 1-3열","siteContact":"박상은 프로 010-4920-0487","partnerContact":"임형빈 과장 010-6578-5852","source":"주간(감리)"},{"no":"17","ph":"PH1","stage":"입고","date":"2027-01-09","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0099-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0489","partnerContact":"김현종 차장 010-4885-3153","source":"주간(감리)"},{"no":"18","ph":"PH1","stage":"검측","date":"2027-01-07","time":"09:00:00","major":"전기","mid":"접지","sub":"MESH접지","point":"H","partner":"대전사","docno":"[매몰]검측-P5 FAB2 그린동-PH1-접지 및 피뢰공사-대전사-0018-H","item":"MESH 접지","qty":"","loc":"9ZONE (P5 FAB2 그린동 PIT A~D / 10~15열)","siteContact":"유관용 프로 010-9521-0675","partnerContact":"김상화 부장 010-9144-0674","source":"주간(감리)"},{"no":"19","ph":"PH1","stage":"검측","date":"2027-01-07","time":"09:30:00","major":"설비","mid":"배관공사","sub":"SLEEVE","point":"W","partner":"JS플랜트","docno":"[매몰]검측-P5 FAB2 그린동-PH1-배관공사-제이에스-0001-W","item":"STS SLEEVE (EV PIT) : 1EA","qty":"","loc":"P5 FAB2 그린동 B1F A~B/2~3열","siteContact":"윤영선 프로 010-2284-6927","partnerContact":"성원빈 과장 010-2004-6722","source":"주간(감리)"}];
+
+const WD = ['일','월','화','수','목','금','토'];
+let state = {
+  view: 'day',
+  date: EMBED.length ? EMBED.map(r => r.date).sort()[0] : todayStr(),
+  data: EMBED.slice(),
+  uploads: []  // {name, rows, source}
 };
 
-// ====== 협력사 정식명 매핑 ======
-const PARTNERS = [
-  { name:'성우이앤씨',    aliases:['성우','성우이앤씨','(유)성우이앤씨'], disc:'토목·건축' },
-  { name:'진응건설',      aliases:['진응','진응건설','(주)진응건설'], disc:'토목·건축' },
-  { name:'한성패브콘',    aliases:['한성','한성패브콘','(주)한성패브콘','한성pb콘','한성크린텍'], disc:'토목·건축' },
-  { name:'강우건설',      aliases:['강우','강우건설','(주)강우건설'], disc:'토목·건축' },
-  { name:'대전사',        aliases:['대전사','(주)대전사'], disc:'전기·제어' },
-  { name:'제이에스플랜트', aliases:['제이에스플랜트','JS플랜트','JS','제이에스','(주)제이에스플랜트'], disc:'기계·배관' },
-  { name:'하나엔비텍',    aliases:['하나엔비텍','(주)하나엔비텍','하나엔비'], disc:'기계·배관' },
-  { name:'블렛스인더스트리', aliases:['블렛스인더스트리','블렛스','(주)블렛스인더스트리'], disc:'전기·제어' },
-];
-function normKey(s){ return String(s||'').replace(/\(유\)|\(주\)/gi,'').replace(/\s/g,'').toLowerCase().trim(); }
-const PARTNER_MAP = {};
-PARTNERS.forEach(p => { p.aliases.forEach(a => { PARTNER_MAP[normKey(a)] = p; }); });
-function normalizePartner(raw){
-  if(!raw) return { name:'', disc:'' };
-  const k = normKey(raw);
-  if(PARTNER_MAP[k]) return PARTNER_MAP[k];
-  for(const p of PARTNERS){ for(const a of p.aliases){ if(k===normKey(a)) return p; } }
-  return { name: String(raw).trim(), disc:'', unknown:true };
+function todayStr() {
+  const d = new Date();
+  return ymd(d);
+}
+function ymd(d) {
+  // local-date formatting — no UTC drift
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+function parseYmd(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function fmtDate(s) {
+  const d = parseYmd(s);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일(${WD[d.getDay()]})`;
 }
 
-// ====== 날짜/시간 (KST) ======
-const DOW = ['일','월','화','수','목','금','토'];
-// KST(UTC+9) 현재 시각. 브라우저 로컬 시간대와 무관하게 절대 instant에 9시간 더함.
-// 브라우저 시간대를 보정해, getFullYear()/getDate() 등 로컬 함수로 읽어도 KST가 나오게 함
-function kstNow(){ const n=new Date(); return new Date(n.getTime() + (540 + n.getTimezoneOffset())*60000); }
-const MS_DAY = 86400000;
-// 날짜 문자열은 toISOString() 사용 금지(시간대 밀림). 항상 로컬 날짜 부분으로.
-function dateLocalStr(d){
-  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function render() {
+  renderStats();
+  renderFilters();
+  if (state.view === 'day') renderDay();
+  else renderWeek();
+  renderUploads();
 }
-// 날짜 문자열(YYYY-MM-DD)의 요일 반환 (KST 기준, 로컬 시간대 무관)
-function weekdayOf(dateStr){
-  if(!dateStr) return '';
-  const [y,m,d]=dateStr.split('-').map(Number);
-  const dt=new Date(y,m-1,d);
-  return DOW[dt.getDay()];
+
+function filtered() {
+  const p = document.getElementById('filterPartner').value;
+  const m = document.getElementById('filterMajor').value;
+  return state.data.filter(r =>
+    (!p || r.partner === p) && (!m || r.major === m)
+  );
 }
-const todayStr = (() => { const k=kstNow(); return dateLocalStr(new Date(k.getFullYear(),k.getMonth(),k.getDate())); })();
-// 주 범위(월~토) 계산. offsetWeeks: 0=이번주, 1=차주, -1=지난주
-function getWeekRange(offsetWeeks){
-  const k = kstNow();
-  const kstDate = new Date(k.getFullYear(), k.getMonth(), k.getDate());
-  const kstDay = kstDate.getDay();
-  const monday = new Date(kstDate.getFullYear(), kstDate.getMonth(), kstDate.getDate() - (kstDay===0?6:kstDay-1));
-  const targetMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + offsetWeeks*7);
-  const saturday = new Date(targetMonday.getFullYear(), targetMonday.getMonth(), targetMonday.getDate() + 5);
-  return { min: dateLocalStr(targetMonday), max: dateLocalStr(saturday) };
+
+function renderStats() {
+  const today = todayStr();
+  const past = state.data.filter(r => r.date < today).length;
+  const todayCnt = state.data.filter(r => r.date === today).length;
+  const future = state.data.filter(r => r.date > today).length;
+  document.getElementById('statRow').innerHTML = `
+    <div class="stat"><div class="n">${state.data.length}</div><div class="l">전체 검측</div></div>
+    <div class="stat ok"><div class="n">${past}</div><div class="l">지난 검사</div></div>
+    <div class="stat acc"><div class="n">${todayCnt}</div><div class="l">오늘</div></div>
+    <div class="stat warn"><div class="n">${future}</div><div class="l">향후 예정</div></div>
+  `;
 }
-const THIS_WEEK = getWeekRange(0);
-const NEXT_WEEK = getWeekRange(1);
-// 표시 범위 (주 탭에 따라 동적 변경). 기본=이번주
-let weekMode = 'this'; // 'this' | 'next' | 'all'
-let minDateStr = THIS_WEEK.min;
-let maxDateStr = THIS_WEEK.max;
-function applyWeekMode(){
-  if(weekMode==='this'){ minDateStr=THIS_WEEK.min; maxDateStr=THIS_WEEK.max; }
-  else if(weekMode==='next'){ minDateStr=NEXT_WEEK.min; maxDateStr=NEXT_WEEK.max; }
-  else { // all: ±3일 유지 (오늘~차주 토 = 오늘부터 다음주 토)
-    minDateStr = todayStr;
-    maxDateStr = NEXT_WEEK.max;
+
+function renderFilters() {
+  const partners = [...new Set(state.data.map(r => r.partner))].sort();
+  const majors = [...new Set(state.data.map(r => r.major))].sort();
+  const pSel = document.getElementById('filterPartner');
+  const mSel = document.getElementById('filterMajor');
+  const cp = pSel.value, cm = mSel.value;
+  pSel.innerHTML = '<option value="">전체 협력사</option>' + partners.map(p => `<option ${p===cp?'selected':''}>${p}</option>`).join('');
+  mSel.innerHTML = '<option value="">전체 분류</option>' + majors.map(m => `<option ${m===cm?'selected':''}>${m}</option>`).join('');
+}
+
+function evRow(r) {
+  const pointTag = r.point === 'H'
+    ? '<span class="tag h">H&E 협력사</span>'
+    : r.point === 'W'
+    ? '<span class="tag w">W 삼성</span>'
+    : `<span class="tag ms">${r.point||'-'}</span>`;
+  const stageTag = r.stage === '입고'
+    ? '<span class="tag in">입고</span>'
+    : '<span class="tag ms">검측</span>';
+  const srcTag = r.source === '일일(명일)'
+    ? '<span class="src"> · 일일</span>'
+    : '<span class="src"> · 주간</span>';
+  return `<tr>
+    <td class="time">${r.time || ''}</td>
+    <td>${stageTag} ${pointTag}</td>
+    <td><div>${r.major} / ${r.mid}</div><div style="color:var(--text-2);font-size:11.5px">${r.sub}</div></td>
+    <td><div class="partner">${r.partner}</div><div style="font-size:11px;color:var(--text-3)">${r.partnerContact||''}</div></td>
+    <td><div>${r.item}</div>${r.qty?`<div style="font-size:11px;color:var(--text-2)">물량: ${r.qty}</div>`:''}</td>
+    <td class="loc">${r.loc||''}</td>
+    <td style="font-size:11px;color:var(--text-2)">${r.siteContact||''}${srcTag}</td>
+  </tr>`;
+}
+
+function renderDay() {
+  const board = document.getElementById('board');
+  const data = filtered();
+  const sel = state.date;
+  const dayRows = data.filter(r => r.date === sel).sort((a,b) => (a.time||'').localeCompare(b.time||''));
+  if (dayRows.length === 0) {
+    board.innerHTML = `<div class="empty">선택한 날짜(${fmtDate(sel)})에 등록된 검측이 없습니다.<br>다른 날짜를 선택하거나 엑셀을 올려 주세요.</div>`;
+    return;
   }
-}
-applyWeekMode();
-// 보관 기간: 14일 (차주까지 보관 여유)
-const KEEP_DAYS = 14;
-function fmtToday(){
-  const k=kstNow();
-  const kd=new Date(k.getFullYear(),k.getMonth(),k.getDate());
-  $('todayDate').textContent = dateLocalStr(kd);
-  $('todayDow').textContent = '(' + DOW[kd.getDay()] + ')';
-}
-
-// ====== 상태 ======
-let FILES = {};      // fileId -> {name, uploadedAt, records:[]}
-let SUPERSEDED = {}; // 최신 파일로 대체되어 표시되지 않는 파일
-let RECORDS = [];    // flat records (each has fileId)
-let sortKey = 'date';
-let sortDir = 1;
-let fbReady = false;
-
-const $ = id => document.getElementById(id);
-
-// ====== Firebase 초기화 ======
-try{
-  firebase.initializeApp(firebaseConfig);
-  const db = firebase.database();
-  window._db = db;
-  // 연결 상태 감지
-  db.ref('.info/connected').on('value', s=>{
-    const c = s.val();
-    const el = $('conn');
-    if(c){ el.className='conn ok'; $('connTxt').textContent='실시간 연결됨'; fbReady=true; }
-    else if(fbReady){ el.className='conn fail'; $('connTxt').textContent='재연결 중'; }
-  });
-  // 업로드 실시간 수신
-  db.ref('uploads').on('value', snap=>{
-    FILES = snap.val() || {};
-    // 자동 정리: 7일 이상 지난 파일은 삭제 (업로드 시점 기준)
-    cleanupOldFiles();
-    rebuildRecords();
-    // 진단 로그
-    console.log('[진단] FILES keys:', Object.keys(FILES));
-    console.log('[진단] RECORDS 수:', RECORDS.length);
-    if(RECORDS.length){
-      console.log('[진단] 첫 레코드:', RECORDS[0]);
-      console.log('[진단] todayStr:', todayStr, 'minDate:', minDateStr, 'maxDate:', maxDateStr);
-      console.log('[진단] 날짜별 분포:', RECORDS.reduce((a,r)=>{a[r.date]=(a[r.date]||0)+1;return a;},{}));
-      console.log('[진단] inRange 건수:', RECORDS.filter(inRange).length);
-    }
-    render();
-  }, err=>{
-    $('conn').className='conn fail';
-    $('connTxt').textContent='연결 실패';
-    alert('Firebase 연결 실패: '+err.message+'\n\nRealtime Database를 만드셨는지, databaseURL이 맞는지 확인하세요.\n콘솔: Build → Realtime Database');
-  });
-}catch(e){
-  $('conn').className='conn fail';
-  $('connTxt').textContent='초기화 실패';
-  console.error(e);
-}
-
-function rebuildRecords(){
-  // 최신 파일 우선: 같은 협력사+같은 날짜는 가장 나중에 올린 파일의 내용만 표시 (예전 파일은 저장만 유지)
-  // Firebase push 키는 서버 시각 기준 시간순이라 PC 시계가 틀려도 순서가 맞음
-  const norm = s => String(s||'').trim().replace(/\s+/g,'').toUpperCase();
-  const normTime = t => { const m=String(t||'').trim().match(/^(\d{1,2}):(\d{2})/); return m? m[1].padStart(2,'0')+':'+m[2] : norm(t); };
-  // '계획 (1).xlsx' 처럼 다운로드 번호가 붙은 이름은 같은 파일로 취급
-  const normName = n => norm(String(n||'').replace(/\s*\(\d+\)(?=\.xlsx?$)/i,''));
-  const kstDay = ms => new Date((ms||0)+9*3600*1000).toISOString().slice(0,10);
-  const fids = Object.keys(FILES).sort().reverse(); // 최신 → 과거
-  const owner = {};    // 협력사|날짜 -> 최신 파일
-  const sameName = {}; // 협력사|파일명 -> 최신 파일 업로드일
-  const seen = new Set();
-  RECORDS = [];
-  SUPERSEDED = {};
-  fids.forEach(fid=>{
-    const f = FILES[fid], recs = Object.values(f.records||{});
-    let shown = 0;
-    const partners = new Set();
-    recs.forEach(r=>{
-      r.fileId = fid;
-      const p = norm(r.partner), dk = p+'|'+r.date, nk = p+'|'+normName(f.name);
-      partners.add(nk);
-      // 같은 이름으로 재업로드하며 날짜를 옮긴 경우: 새 파일 업로드일 이후의 예전 일정은 숨김
-      if(sameName[nk] && r.date > sameName[nk] && owner[dk]!==fid) return;
-      if(owner[dk]===undefined) owner[dk] = fid;
-      if(owner[dk]!==fid) return;
-      shown++;
-      const key = [r.date, normTime(r.time), p, norm(r.item), norm(r.location), norm(r.docNo), r.stage].join('|');
-      if(seen.has(key)) return;
-      seen.add(key);
-      RECORDS.push(r);
-    });
-    partners.forEach(nk=>{ if(!sameName[nk]) sameName[nk] = kstDay(f.uploadedAt); });
-    if(recs.length && !shown) SUPERSEDED[fid] = true;
-  });
-}
-
-// ====== 엑셀 파싱 (유연: 시트명 약식 + 헤더명 매핑) ======
-function parseSheetName(name){
-  let stage='', disc='';
-  if(/사전/.test(name)) stage='사전';
-  else if(/감리/.test(name)) stage='감리';
-  if(/토목|건축|토건/.test(name)) disc='토목·건축';
-  else if(/기계|배관/.test(name)) disc='기계·배관';
-  else if(/전기|제어/.test(name)) disc='전기·제어';
-  return { discipline:disc, stage };
-}
-// 날짜 문자열 정규화: "2026.12.30", "2026/12/30", "2026-12-30", "2026.12.30 08:00" 등 -> "2026-12-30"
-function normDateStr(s){
-  if(!s) return '';
-  s = String(s).trim();
-  // 이미 ISO 형식
-  let m = s.match(/^(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);
-  if(m) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
-  // 엑셀 시리얼 숫자(정수)
-  if(/^\d{5,}$/.test(s)){ const n=parseInt(s,10); const d=new Date(Math.round((n-25569)*86400*1000)); return d.toISOString().slice(0,10); }
-  return s;
-}
-function normTimeStr(s){
-  if(!s) return '';
-  s = String(s).trim();
-  let m = s.match(/(\d{1,2}):(\d{2})/);
-  if(m) return m[1].padStart(2,'0')+':'+m[2];
-  // 엑셀 시리얼(소수)에서 시간만
-  if(/^\d+\.\d+$/.test(s)){ const n=parseFloat(s); const t=Math.round((n%1)*86400); const h=Math.floor(t/3600),mm=Math.floor((t%3600)/60); return String(h).padStart(2,'0')+':'+String(mm).padStart(2,'0'); }
-  return s;
-}
-function dateStr(v){
-  if(v instanceof Date){
-    // KST 기준 날짜 추출 (toISOString은 UTC라 하루 밀림). Date.getUTC*는 cellDates가 UTC 자정을 줌
-    return v.getUTCFullYear()+'-'+String(v.getUTCMonth()+1).padStart(2,'0')+'-'+String(v.getUTCDate()).padStart(2,'0');
-  }
-  if(typeof v === 'number'){ const d=new Date(Math.round((v-25569)*86400*1000)); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); }
-  return normDateStr(v);
-}
-function timeStr(v){
-  if(v instanceof Date){
-    // 시간도 UTC 기준 추출 (SheetJS cellDates는 UTC 자정+시간)
-    return String(v.getUTCHours()).padStart(2,'0')+':'+String(v.getUTCMinutes()).padStart(2,'0');
-  }
-  if(typeof v === 'number'){ const t=Math.round((v%1)*86400); const h=Math.floor(t/3600),m=Math.floor((t%3600)/60); return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
-  return normTimeStr(v);
-}
-const HEADER_MAP = {
-  '번호':'no','PH':'ph','검측단계':'step','검측날짜':'date','검측요일':'weekday','검측시간':'time',
-  '대분류':'cat1','중분류':'cat2','소분류':'cat3','입회점':'point','입회자':'attendee',
-  '협력업체명':'partner','문서번호':'docNo','검측사항':'item','검측물량':'qty','위치':'location',
-  '시공담당연락처':'siteContact','협력업체담당자연락처':'partnerContact'
-};
-function parseWorkbook(wb, fileName){
-  const out=[];
-  wb.SheetNames.forEach(sn=>{
-    const ws=wb.Sheets[sn];
-    const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});
-    const {discipline,stage}=parseSheetName(sn);
-    const cl=v=>String(v==null?'':v).replace(/\s/g,'');
-    let hi=rows.findIndex(r=>r&&r.some(c=>cl(c)==='번호')&&r.some(c=>cl(c)==='협력업체명'));
-    if(hi<0) return;
-    const hdr=rows[hi].map(h=>String(h||'').replace(/\s/g,'').trim());
-    const col={};
-    hdr.forEach((h,i)=>{ if(HEADER_MAP[h]) col[HEADER_MAP[h]]=i; });
-    for(let i=hi+1;i<rows.length;i++){
-      const r=rows[i];
-      if(!r||r[col.no]==null) continue;
-      const get=k => col[k]!==undefined && col[k]<r.length ? r[col[k]] : null;
-      const rawPartner=(get('partner')||'').toString().trim();
-      if(!rawPartner) continue;
-      const p=normalizePartner(rawPartner);
-      out.push({
-        discipline, stage,
-        no:get('no'), ph:get('ph')||'', step:(get('step')||'').toString().trim(),
-        date:dateStr(get('date')), weekday:get('weekday')||'', time:timeStr(get('time')),
-        cat1:get('cat1')||'', cat2:get('cat2')||'', cat3:get('cat3')||'',
-        point:(get('point')||'').toString().replace(/\n/g,' '), attendee:(get('attendee')||'').toString().trim(),
-        partner:p.name, partnerRaw:rawPartner, partnerDisc:p.disc, partnerUnknown:!!p.unknown,
-        qty:get('qty')||'', docNo:get('docNo')||'', item:get('item')||'', location:get('location')||'',
-        siteContact:get('siteContact')||'', partnerContact:get('partnerContact')||'',
-        sortKey:''
-      });
-    }
-  });
-  out.forEach(r=>r.sortKey=(r.date||'')+' '+(r.time||''));
-  // 파싱 단계 중복 제거: 같은 시트에서 같은 행이 여러 번 읽히면 1건만 (no 우선, 없으면 docNo+date+time)
-  const seen = new Set();
-  const dedup = out.filter(r=>{
-    const k = r.no!=null ? [r.discipline,r.stage,r.no,r.date,r.time,r.partner,r.item,r.location,r.docNo].join('|')
-              : r.docNo || (r.date+'|'+r.time+'|'+r.partner+'|'+r.item);
-    if(seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-  return dedup;
-}
-
-// ====== 업로드 ======
-function addFile(file){
-  const reader=new FileReader();
-  reader.onload=e=>{
-    try{
-      if(typeof XLSX==='undefined'){ toast('❌ 엑셀 라이브러리를 불러오지 못했습니다. 사내망에서 cdn.sheetjs.com 이 차단됐는지 확인하세요.'); return; }
-      if(!window._db){ toast('❌ Firebase에 연결되지 않아 업로드할 수 없습니다.'); return; }
-      const bytes=new Uint8Array(e.target.result);
-      const isXlsx=bytes[0]===0x50&&bytes[1]===0x4B, isXls=bytes[0]===0xD0&&bytes[1]===0xCF;
-      if(!isXlsx&&!isXls){ toast('❌ "'+file.name+'" 은 일반 엑셀 파일이 아닙니다. 문서보안(DRM)이 걸려 있는지 확인하세요.'); return; }
-      const wb=XLSX.read(bytes,{type:'array',cellDates:false});
-      const recs=parseWorkbook(wb,file.name);
-      if(!recs.length){ toast('❌ "'+file.name+'" 에서 협력업체명이 있는 데이터를 찾지 못했습니다.'); return; }
-      const inWindow = recs.filter(r=>r.date && r.date>=minDateStr && r.date<=maxDateStr);
-      const ref=window._db.ref('uploads').push();
-      ref.set({name:file.name, uploadedAt:Date.now(), records:recs}).then(()=>{
-        if(inWindow.length===0) toast('⚠ "'+file.name+'" 업로드됐지만 표시기간 내 건이 없습니다. (전체 '+recs.length+'건 저장됨, 14일 후 자동 삭제)');
-        else toast('✅ "'+file.name+'" 업로드 완료 (표시 '+inWindow.length+'건 / 전체 '+recs.length+'건)');
-      }).catch(err=>toast('저장 실패: '+err.message));
-    }catch(err){ toast('파싱 오류: '+file.name+' - '+err.message); }
-  };
-  reader.readAsArrayBuffer(file);
-}
-
-// ====== 파일 삭제 ======
-// 7일 이상 지난 파일 자동 삭제 (업로드 시점 기준)
-function cleanupOldFiles(){
-  if(!window._db) return;
-  const cutoff = Date.now() - KEEP_DAYS*MS_DAY;
-  let removed = 0;
-  Object.keys(FILES).forEach(fid=>{
-    const f = FILES[fid];
-    const uploadedAt = f.uploadedAt || 0;
-    if(uploadedAt && uploadedAt < cutoff){
-      window._db.ref('uploads/'+fid).remove();
-      removed++;
-    }
-  });
-  if(removed>0) console.log('[정리] 7일 이상 지난 파일 '+removed+'개 자동 삭제');
-}
-window.removeFile=function(fid){
-  const f=FILES[fid];
-  if(!f) return;
-  if(!confirm('파일 "'+f.name+'" 을(를) 삭제하시겠습니까?\n이 파일의 검측 '+((f.records||[]).length)+'건이 모두 삭제됩니다.')) return;
-  window._db.ref('uploads/'+fid).remove().then(()=>toast('🗑 "'+f.name+'" 삭제 완료')).catch(e=>toast('삭제 실패: '+e.message));
-};
-window.clearAll=function(){
-  if(!confirm('주의: 저장된 모든 파일/검측을 삭제합니다.')) return;
-  window._db.ref('uploads').remove().then(()=>toast('전체 초기화 완료'));
-};
-
-// ====== 렌더링 ======
-function inRange(r){ return r.date && r.date>=minDateStr && r.date<=maxDateStr; }
-// 분야/협력사/날짜 필터 적용한 리스트 (stage 제외)
-function getFilteredRecords(){
-  const di=$('fDisc').value, pa=$('fPartner').value, da=$('fDate').value;
-  let list=RECORDS.filter(inRange);
-  if(di) list=list.filter(r=>r.discipline===di);
-  if(pa) list=list.filter(r=>r.partner===pa);
-  if(da) list=list.filter(r=>r.date===da);
-  return list.sort((a,b)=> sortKey==='date' ? a.sortKey.localeCompare(b.sortKey)*sortDir
-       : (String(a[sortKey]||'').localeCompare(String(b[sortKey]||''))*sortDir));
-}
-function discClass(d){ return d.includes('토목')?'civil':d.includes('기계')?'mech':'elec'; }
-function discBadge(d){ const c=discClass(d); return `<span class="badge b-disc b-${c}">${d}</span>`; }
-function stepBadge(s){ if(!s) return ''; return `<span class="badge ${s==='사전'?'b-pre':'b-su'}">${s}</span>`; }
-function attendBadge(a){ if(!a) return ''; if(a==='미입회') return ' <span class="badge b-miss">미입회</span>'; return ' <span class="badge b-ok">'+a+'</span>'; }
-function pointBadge(p){ return p? `<span class="badge b-point">${p}</span>`:''; }
-function partnerNameCell(r){
-  let html=`<b>${r.partner}</b>`;
-  if(r.partnerRaw && r.partnerRaw!==r.partner) html+=`<br><span style="color:#94a3b8;font-size:10.5px">(${r.partnerRaw})</span>`;
-  if(r.partnerUnknown) html+=` <span class="badge b-miss">미등록</span>`;
-  return html;
-}
-function renderWarn(){
-  const unknowns=[...new Set(RECORDS.filter(inRange).filter(r=>r.partnerUnknown).map(r=>r.partnerRaw||r.partner))];
-  const box=$('warnBox');
-  if(!unknowns.length){ box.style.display='none'; box.innerHTML=''; return; }
-  box.style.cssText='background:#fff7ed;border:1px solid #fcd9a8;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:#9a4f00;display:block';
-  box.innerHTML=`<b>⚠ 미등록 협력사 ${unknowns.length}개</b> — 가이드에 없는 업체명. 매핑 추가 또는 원본 확인:<br>`+
-    unknowns.map(u=>`<span style="display:inline-block;margin:4px 6px 0 0;padding:2px 8px;background:#fff;border:1px solid #fcd9a8;border-radius:10px">${u}</span>`).join('');
-}
-function renderStats(){
-  const base=RECORDS.filter(inRange);
-  const preCnt = base.filter(r=>r.stage==='사전').length;
-  const suCnt = base.filter(r=>r.stage==='감리').length;
-  $('stTotal').textContent=base.length;
-  $('stToday').textContent=base.filter(r=>r.date===todayStr).length;
-  $('stPartner').textContent=new Set(base.map(r=>r.partner)).size;
-  $('stFiles').textContent=Object.keys(FILES).length;
-  $('preCnt').textContent=preCnt+'건';
-  $('suCnt').textContent=suCnt+'건';
-  $('cWeekThis').textContent=RECORDS.filter(r=>r.date>=THIS_WEEK.min && r.date<=THIS_WEEK.max).length;
-  $('cWeekNext').textContent=RECORDS.filter(r=>r.date>=NEXT_WEEK.min && r.date<=NEXT_WEEK.max).length;
-  $('cWeekAll').textContent=RECORDS.filter(r=>r.date>=todayStr && r.date<=NEXT_WEEK.max).length;
-}
-function renderTodayCards(){
-  const di=$('fDisc').value, pa=$('fPartner').value;
-  let list=RECORDS.filter(r=>r.date===todayStr);
-  if(di) list=list.filter(r=>r.discipline===di);
-  if(pa) list=list.filter(r=>r.partner===pa);
-  list=list.sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
-  $('todayCnt').textContent=list.length+'건';
-  const box=$('todayCards');
-  if(!list.length){ box.innerHTML='<div class="empty">오늘 입회 예정된 검측이 없습니다.</div>'; return; }
-  box.className='cards';
-  box.innerHTML=list.map(r=>`
-    <div class="card ${discClass(r.discipline)}">
-      <div class="top"><div class="tm">${r.time||''}</div><div class="badges">${discBadge(r.discipline)}${stepBadge(r.stage)}${pointBadge(r.point)}${attendBadge(r.attendee)}</div></div>
-      <div class="partner">${r.partner}${r.partnerUnknown?' <span class="badge b-miss">미등록</span>':''} · ${r.ph} ${r.step}</div>
-      <div class="item">${r.item||r.cat2||''}</div>
-      <div class="loc">${r.location||''}</div>
-      <div class="contact">시공: ${r.siteContact||'-'} / 협력사: ${r.partnerContact||'-'}</div>
-      <div class="doc">${r.docNo||''}</div>
-    </div>`).join('');
-}
-function renderSection(tbodyId, stage){
-  const list = getFilteredRecords().filter(r=>r.stage===stage);
-  const tb=$(tbodyId);
-  if(!list.length){ tb.innerHTML='<tr><td colspan="10" class="empty">표시할 '+(stage==='사전'?'사전검측':'감리검측')+'이 없습니다.</td></tr>'; return; }
-  tb.innerHTML=list.map(r=>{
-    const isToday=r.date===todayStr;
-    const fn = FILES[r.fileId]? FILES[r.fileId].name : '';
-    return `<tr class="${isToday?'today-row':''}">
-      <td><b>${r.date||'-'}</b>${r.date?'('+weekdayOf(r.date)+')':''}<br><b style="color:var(--primary)">${r.time||''}</b></td>
-      <td>${discBadge(r.discipline)}</td>
-      <td>${partnerNameCell(r)}</td>
-      <td><span class="badge b-step">${r.step||''}</span></td>
-      <td><span class="it">${r.item||r.cat2||''}</span><span class="loc">${r.location||''}</span></td>
-      <td>${pointBadge(r.point)}</td>
-      <td>${r.attendee?attendBadge(r.attendee):'-'}</td>
-      <td style="font-size:11px;white-space:pre-line;color:var(--muted)">${r.siteContact||''}${r.partnerContact?'\n'+r.partnerContact:''}</td>
-      <td><span class="doc">${r.docNo||''}</span></td>
-      <td style="font-size:10.5px;color:#94a3b8">${fn?fn.slice(0,18)+(fn.length>18?'…':''):''}</td>
-    </tr>`;
-  }).join('');
-}
-function renderTable(){
-  // 차주 모드: 달력 뷰 표시, 표 숨김. 그 외: 표 표시, 달력 숨김
-  const calSection=$('calendarSection');
-  const tableViews=$('tableViews');
-  if(weekMode==='next'){
-    calSection.style.display='block';
-    tableViews.style.display='none';
-    renderCalendar();
-  } else {
-    calSection.style.display='none';
-    tableViews.style.display='block';
-    renderSection('preBody','사전');
-    renderSection('suBody','감리');
-  }
-}
-// 달력 뷰 (월~토 6일 칼럼)
-function renderCalendar(){
-  const DOW_FULL=['일','월','화','수','목','금','토'];
-  const list=getFilteredRecords();
-  $('calCnt').textContent=list.length+'건';
-  // 차주 월~토 날짜 배열: NEXT_WEEK.min(YYYY-MM-DD)에서 +0~+5일 (문자열 덧셈으로 안전 계산)
-  const days=[];
-  {
-    const [yy,mm,dd]=NEXT_WEEK.min.split('-').map(Number);
-    const base=new Date(yy,mm-1,dd); // 로컬 자정
-    for(let i=0;i<6;i++){
-      const d=new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
-      days.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));
-    }
-  }
-  $('calTitle').textContent='차주 검측계획 ('+days[0]+' ~ '+days[5]+')';
-  const box=$('calendarView');
-  box.innerHTML='<div class="cal-grid">'+days.map(dateStr=>{
-    const dayList=list.filter(r=>r.date===dateStr).sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
-    const parts=dateStr.split('-');
-    const d=new Date(+parts[0],+parts[1]-1,+parts[2]); const dow=DOW_FULL[d.getDay()]; const dnum=parts[2];
-    const isToday=dateStr===todayStr;
-    return `<div class="cal-day ${isToday?'today':''}">
-      <div class="dhead"><span class="dow">${dow}</span><span class="dnum">${dnum}일</span></div>
-      <div class="dbody">${dayList.length?dayList.map(r=>`
-        <div class="cal-item ${r.stage==='사전'?'pre':'su'}">
-          <div class="it-tm">${r.time||''} ${r.stage==='사전'?'<span class="badge b-pre">사전</span>':'<span class="badge b-su">감리</span>'}</div>
-          <div class="it-pt">${r.partner} · ${r.step||''}</div>
-          <div class="it-meta">${r.item||r.cat2||''}${r.location?'\n📍 '+r.location:''}${r.attendee?'\n👤 '+r.attendee:''}</div>
-        </div>`).join(''):'<div style="color:var(--muted);font-size:11px;padding:8px;text-align:center">일정 없음</div>'}</div>
+  // group by source for sub-sections (사전/감리 concept)
+  const bySrc = { '주간(감리)': [], '주간+일일': [], '일일(명일)': [], '일일(사전)': [] };
+  dayRows.forEach(r => { bySrc[r.source] = bySrc[r.source] || []; bySrc[r.source].push(r); });
+  let html = '';
+  ['주간(감리)','주간+일일','일일(명일)','일일(사전)'].forEach(src => {
+    const rows = bySrc[src];
+    if (!rows || !rows.length) return;
+    const label = src === '주간+일일' ? '주간+일일 (통합)' : src;
+    html += `<div class="day-card">
+      <div class="day-head"><span class="d">${fmtDate(sel)}</span><span class="wd">${label}</span><span class="cnt">${rows.length}건</span></div>
+      <table>
+        <thead><tr><th>시간</th><th>구분</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th></tr></thead>
+        <tbody>${rows.map(evRow).join('')}</tbody>
+      </table>
     </div>`;
-  }).join('')+'</div>';
+  });
+  board.innerHTML = html;
 }
-function renderFileChips(){
-  const arr=Object.entries(FILES).sort((a,b)=>(b[1].uploadedAt||0)-(a[1].uploadedAt||0));
-  $('fileChips').innerHTML=arr.map(([fid,f])=>{
-    const dt=f.uploadedAt?new Date(f.uploadedAt).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
-    return `<span class="chip"${SUPERSEDED[fid]?' style="opacity:.5"':''}>📄 ${SUPERSEDED[fid]?'[이전 버전] ':''}${f.name} <span class="meta">(${(f.records||[]).length}건 ${dt})</span> <button class="x" onclick="removeFile('${fid}')" title="이 파일만 삭제">✕</button></span>`;
-  }).join('');
+
+function renderWeek() {
+  const board = document.getElementById('board');
+  const data = filtered();
+  const sel = parseYmd(state.date);
+  // Monday of that week
+  const day = sel.getDay();
+  const monday = new Date(sel);
+  monday.setDate(sel.getDate() - ((day + 6) % 7));
+  const days = [];
+  for (let i = 0; i < 6; i++) { // Mon..Sat
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    days.push(d);
+  }
+  const today = todayStr();
+  let html = '<div class="week-grid">';
+  days.forEach(d => {
+    const ds = ymd(d);
+    const rows = data.filter(r => r.date === ds).sort((a,b) => (a.time||'').localeCompare(b.time||''));
+    const isToday = ds === today;
+    html += `<div class="day-col ${isToday?'today':''}">
+      <div class="dh"><span>${d.getMonth()+1}/${d.getDate()} <span class="wd">${WD[d.getDay()]}요일</span></span><span class="c">${rows.length}건</span></div>
+      ${rows.map(r => {
+        const cls = r.point === 'H' ? 'h' : 'w';
+        const stageTag = r.stage === '입고' ? '입고' : '검측';
+        return `<div class="ev ${cls}">
+          <div class="et">${r.time || ''} · ${stageTag} · ${r.point}</div>
+          <div class="ep">${r.partner}</div>
+          <div class="ei">${r.major}/${r.mid} · ${r.item}</div>
+        </div>`;
+      }).join('') || '<div style="color:var(--text-3);font-size:11.5px;padding:4px 0">일정 없음</div>'}
+    </div>`;
+  });
+  html += '</div>';
+  board.innerHTML = html;
 }
-function updatePartnerFilter(){
-  const partners=[...new Set(RECORDS.filter(inRange).map(r=>r.partner))].sort();
-  const cur=$('fPartner').value;
-  $('fPartner').innerHTML='<option value="">전체</option>'+partners.map(p=>`<option value="${p}">${p}</option>`).join('');
-  if(partners.includes(cur)) $('fPartner').value=cur;
-}
-function render(){ renderWarn(); renderStats(); renderTodayCards(); renderTable(); renderFileChips(); updatePartnerFilter(); }
 
-// ====== Toast ======
-let toastT;
-function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),/^[❌⚠]|오류|실패/.test(msg)?9000:3500); }
-
-// ====== 이벤트 ======
-$('fileInput').addEventListener('change', e=>{ [...e.target.files].forEach(addFile); e.target.value=''; });
-const dz=$('dropzone');
-['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag');}));
-['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');}));
-dz.addEventListener('drop',e=>{ [...e.dataTransfer.files].forEach(addFile); });
-
-document.querySelectorAll('.tab[data-week]').forEach(t=>t.addEventListener('click',()=>{
-  document.querySelectorAll('.tab[data-week]').forEach(x=>x.classList.remove('active'));
-  t.classList.add('active');
-  weekMode=t.dataset.week;
-  applyWeekMode();
-  render();
-}));
-$('fDisc').addEventListener('change',render);
-$('fPartner').addEventListener('change',render);
-$('fDate').addEventListener('change',render);
-$('todayBtn').addEventListener('click',()=>{ $('fDate').value=todayStr; render(); });
-$('resetBtn').addEventListener('click',()=>{ $('fDisc').value='';$('fPartner').value='';$('fDate').value=''; render(); });
-document.querySelectorAll('thead th[data-k]').forEach(th=>{
-  th.addEventListener('click',()=>{
-    const k=th.dataset.k;
-    if(sortKey===k) sortDir*=-1; else { sortKey=k; sortDir=1; }
-    document.querySelectorAll('thead th').forEach(t=>t.classList.remove('sort-asc','sort-desc'));
-    th.classList.add(sortDir>0?'sort-asc':'sort-desc');
+function renderUploads() {
+  const el = document.getElementById('uploads');
+  if (!state.uploads.length) { el.innerHTML = ''; return; }
+  el.innerHTML = state.uploads.map((u, i) => `
+    <div class="up-item">
+      <div class="fname">📄 ${u.name}</div>
+      <div class="meta">${u.rows}행 · ${u.source}</div>
+      <button class="x" data-i="${i}" title="삭제">×</button>
+    </div>
+  `).join('');
+  el.querySelectorAll('.x').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.i;
+    const removed = state.uploads.splice(i, 1)[0];
+    // remove rows that came from this upload (match by docno set)
+    const docset = new Set(removed.docnos);
+    state.data = state.data.filter(r => !docset.has(r.docno));
     render();
-  });
-});
-
-// ====== 다운로드 (엑셀/이미지) ======
-function getDisplayForExport(){
-  // 현재 표시 중인 레코드 (주 탭/필터 모두 반영)
-  if(weekMode==='next') return getFilteredRecords();
-  return getFilteredRecords(); // 사전/감리 모두 포함
-}
-function downloadXlsx(){
-  const list = getDisplayForExport();
-  if(!list.length){ toast('다운로드할 데이터가 없습니다.'); return; }
-  const rows = list.map((r,i)=>({
-    '번호':i+1,
-    '단계':r.stage||'',
-    '분야':r.discipline||'',
-    '검측날짜':r.date||'',
-    '요일':weekdayOf(r.date),
-    '검측시간':r.time||'',
-    'PH':r.ph||'',
-    '검측단계':r.step||'',
-    '대분류':r.cat1||'','중분류':r.cat2||'','소분류':r.cat3||'',
-    '입회점':r.point||'','입회자':r.attendee||'',
-    '협력업체명':r.partner||'',
-    '문서번호':r.docNo||'',
-    '검측사항':r.item||'',
-    '위치':r.location||'',
-    '시공담당연락처':r.siteContact||'',
-    '협력업체담당자연락처':r.partnerContact||''
   }));
-  const ws = XLSX.utils.json_to_sheet(rows);
-  // 열 너비
-  ws['!cols'] = [{wch:5},{wch:6},{wch:10},{wch:12},{wch:6},{wch:8},{wch:6},{wch:10},{wch:10},{wch:14},{wch:20},{wch:8},{wch:10},{wch:18},{wch:30},{wch:30},{wch:22},{wch:22},{wch:22},{wch:24}];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, '검측스케줄');
-  const fname = '검측스케줄_'+todayStr+'_'+(weekMode==='next'?'차주':weekMode==='all'?'전체':'이번주')+'.xlsx';
-  XLSX.writeFile(wb, fname);
-  toast('✅ '+fname+' 다운로드');
 }
-function downloadPng(){
-  // 표를 canvas로 변환해서 PNG로 저장 (간단 방식: 표 HTML을 SVG foreignObject로 렌더)
-  const list = getDisplayForExport();
-  if(!list.length){ toast('다운로드할 데이터가 없습니다.'); return; }
-  // 표 생성
-  const headers=['단계','분야','날짜','요일','시간','협력사','검측단계','검측사항','위치','입회점','입회자'];
-  let html='<table style="border-collapse:collapse;font-family:Arial;font-size:12px;width:1400px"><thead><tr>';
-  headers.forEach(h=>html+=`<th style="background:#1428a0;color:#fff;padding:6px;border:1px solid #ccc">${h}</th>`);
-  html+='</tr></thead><tbody>';
-  const x=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  list.forEach(r=>{
-    const bg = r.date===todayStr ? '#fff7ed' : '#fff';
-    const stageBg = r.stage==='사전' ? '#ede9fe' : r.stage==='감리' ? '#fee2e2' : '#fff';
-    html+=`<tr style="background:${bg}">`;
-    html+=`<td style="background:${stageBg};padding:5px;border:1px solid #ddd;text-align:center">${r.stage||''}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd">${r.discipline||''}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd">${r.date||''}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd;text-align:center">${weekdayOf(r.date)}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd;text-align:center">${r.time||''}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd">${x(r.partner)}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd">${x(r.step)}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd">${x(r.item)}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd">${x(r.location)}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd;text-align:center">${x(r.point)}</td>`;
-    html+=`<td style="padding:5px;border:1px solid #ddd">${x(r.attendee)}</td>`;
-    html+='</tr>';
-  });
-  html+='</tbody></table>';
-  const title=`<div style="font-family:Arial;font-size:18px;font-weight:bold;color:#1428a0;margin-bottom:10px">협력사 검측 스케줄 (${weekMode==='next'?'차주':weekMode==='all'?'전체':'이번주'}) - ${todayStr}</div>`;
-  const fullHtml = title+html;
-  // SVG foreignObject로 감싸서 canvas에 그리기
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="${100+list.length*28}">
-    <foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">${fullHtml}</div></foreignObject></svg>`;
-  const img = new Image();
-  const url = 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
-  img.onload = function(){
-    const canvas = document.createElement('canvas');
-    canvas.width = 1440; canvas.height = 100+list.length*28;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(img,0,0);
-    
-    canvas.toBlob(function(b){
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(b);
-      a.download='검측스케줄_'+todayStr+'_'+(weekMode==='next'?'차주':weekMode==='all'?'전체':'이번주')+'.png';
-      a.click();
-      toast('✅ 이미지 다운로드');
-    });
-  };
-  img.onerror = function(){  toast('이미지 생성 실패. 엑셀 다운을 이용하세요.'); };
-  img.src = url;
-}
-$('dlXlsx').addEventListener('click', downloadXlsx);
-$('dlPng').addEventListener('click', downloadPng);
 
-// ====== 시작 ======
-fmtToday();
+// Excel parsing — header is on 3rd row (index 2); multiple sheets supported
+function parseExcel(wb, sourceLabel) {
+  const rows = [];
+  const docnos = [];
+  wb.SheetNames.forEach(name => {
+    const ws = wb.Sheets[name];
+    const arr = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    // find header row: the one containing '번호' and '검측 날짜'
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(arr.length, 10); i++) {
+      if (arr[i] && arr[i].some(c => String(c).includes('번호'))) { headerIdx = i; break; }
+    }
+    if (headerIdx < 0) return;
+    const headers = arr[headerIdx].map(h => String(h).trim());
+    const col = name => headers.indexOf(name);
+    const cNo = col('번호'), cDate = col('검측 날짜'), cTime = col('검측 시간'),
+          cStage = col('검측단계'), cMajor = col('대분류'), cMid = col('중분류'),
+          cSub = col('소분류'), cPoint = col('입회점'), cPartner = col('협력업체명'),
+          cDoc = col('문서번호'), cItem = col('검측사항'), cQty = col('검측물량'),
+          cLoc = col('위치'), cSite = col('시공 담당 연락처'), cPart = col('협력업체 담당자 연락처');
+    for (let i = headerIdx + 1; i < arr.length; i++) {
+      const row = arr[i];
+      const no = String(row[cNo] ?? '').trim();
+      if (!no || !/^\d+$/.test(no)) continue;
+      const rawDate = row[cDate];
+      let dateStr = '';
+      if (rawDate instanceof Date) {
+        dateStr = ymd(rawDate);
+      } else if (typeof rawDate === 'number') {
+        // Excel serial -> local date
+        const dt = new Date(Math.round((rawDate - 25569) * 86400 * 1000));
+        dateStr = ymd(dt);
+      } else if (rawDate) {
+        const dt = new Date(rawDate);
+        if (!isNaN(dt)) dateStr = ymd(dt);
+      }
+      const rawTime = row[cTime];
+      let timeStr = '';
+      if (rawTime instanceof Date) {
+        timeStr = rawTime.toTimeString().slice(0,8);
+      } else if (typeof rawTime === 'number' && rawTime < 1) {
+        const tot = Math.round(rawTime * 86400);
+        timeStr = `${String(Math.floor(tot/3600)).padStart(2,'0')}:${String(Math.floor((tot%3600)/60)).padStart(2,'0')}:${String(tot%60).padStart(2,'0')}`;
+      } else {
+        timeStr = String(rawTime || '').slice(0,8);
+      }
+      const cell = (idx) => idx < 0 ? '' : String(row[idx] ?? '').trim();
+      const docno = cell(cDoc);
+      // dedupe by docno (avoid re-adding identical rows on re-upload)
+      if (docno && state.data.some(r => r.docno === docno)) continue;
+      const rec = {
+        no, ph: cell(col('PH')), stage: cell(cStage), date: dateStr, time: timeStr,
+        major: cell(cMajor), mid: cell(cMid), sub: cell(cSub), point: cell(cPoint),
+        partner: cell(cPartner), docno, item: cell(cItem), qty: cell(cQty),
+        loc: cell(cLoc), siteContact: cell(cSite), partnerContact: cell(cPart),
+        source: sourceLabel
+      };
+      rows.push(rec);
+      if (docno) docnos.push(docno);
+    }
+  });
+  return { rows, docnos };
+}
+
+function handleFiles(files) {
+  [...files].forEach(file => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true });
+        const srcLabel = file.name.includes('명일') || file.name.includes('사전')
+          ? (file.name.includes('사전') ? '일일(사전)' : '일일(명일)')
+          : '주간(감리)';
+        const { rows, docnos } = parseExcel(wb, srcLabel);
+        if (!rows.length) { alert('유효한 검측 데이터를 찾지 못했습니다. 양식을 확인해 주세요.'); return; }
+        state.data.push(...rows);
+        state.uploads.unshift({ name: file.name, rows: rows.length, source: srcLabel, docnos });
+        render();
+      } catch (err) {
+        alert('파일 처리 중 오류: ' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+// events
+document.getElementById('viewSeg').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state.view = b.dataset.view;
+  document.querySelectorAll('#viewSeg button').forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
+document.getElementById('datePick').addEventListener('change', e => { state.date = e.target.value; render(); });
+document.getElementById('todayBtn').addEventListener('click', () => { state.date = todayStr(); document.getElementById('datePick').value = state.date; render(); });
+document.getElementById('prevDay').addEventListener('click', () => {
+  const d = parseYmd(state.date); d.setDate(d.getDate() - (state.view === 'week' ? 7 : 1));
+  state.date = ymd(d); document.getElementById('datePick').value = state.date; render();
+});
+document.getElementById('nextDay').addEventListener('click', () => {
+  const d = parseYmd(state.date); d.setDate(d.getDate() + (state.view === 'week' ? 7 : 1));
+  state.date = ymd(d); document.getElementById('datePick').value = state.date; render();
+});
+document.getElementById('filterPartner').addEventListener('change', render);
+document.getElementById('filterMajor').addEventListener('change', render);
+
+const drop = document.getElementById('drop');
+drop.addEventListener('click', () => {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.multiple = true; inp.accept = '.xlsx,.xls,.csv';
+  inp.onchange = e => handleFiles(e.target.files);
+  inp.click();
+});
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files); });
+
+document.getElementById('datePick').value = state.date;
 render();
 </script>
 </body>
