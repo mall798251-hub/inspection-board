@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>P5 FAB2 그린동 · 협력사 검측 스케줄 보드</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-5R0JmE8qgkQXevOjK4uK4fZUYfrU2RcoOgo3UAEobwR7rP3sDl0HTgrENhDErcSn" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
   :root {
     --bg: #f5f6f8;
@@ -50,6 +52,10 @@
   .stat.acc .n { color: var(--accent); }
   .stat.ok .n { color: var(--ok); }
   .stat.warn .n { color: var(--warn); }
+  .sync-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 4px 9px; border-radius: 20px; margin-left: auto; }
+  .sync-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+  .sync-badge.on { background: var(--ok-bg); color: var(--ok); } .sync-badge.on .dot { background: var(--ok); }
+  .sync-badge.off { background: #eef0f3; color: var(--text-2); } .sync-badge.off .dot { background: var(--text-3); }
 
   /* Drop zone */
   .drop { border: 2px dashed var(--border-strong); border-radius: 12px; padding: 18px; text-align: center; cursor: pointer; background: var(--surface); margin-bottom: 12px; transition: .15s; }
@@ -117,7 +123,61 @@
   .ev.moved, tr.moved-row { outline: 2px dashed var(--warn); outline-offset: -2px; }
   .tag.moved { background: var(--warn-bg); color: var(--warn); }
   .row-date { display: block; margin-top: 3px; font-size: 11px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: #fafbfc; color: var(--text-2); }
-  @media (max-width: 900px) { .week-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  /* Mobile card layout for day table */
+  .mcard { background: #f7f8fa; border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; position: relative; }
+  .mcard.h { border-left-color: var(--accent); }
+  .mcard.w { border-left-color: var(--warn); }
+  .mcard.moved { outline: 2px dashed var(--warn); outline-offset: -2px; }
+  .mcard .mc-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+  .mcard .mc-time { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+  .mcard .mc-partner { font-weight: 600; font-size: 14px; }
+  .mcard .mc-row { font-size: 12.5px; margin-top: 4px; display: flex; gap: 6px; }
+  .mcard .mc-row .k { color: var(--text-3); min-width: 56px; font-size: 11px; }
+  .mcard .mc-row .v { flex: 1; word-break: break-word; }
+  .mcard .mc-del { position: absolute; top: 8px; right: 8px; }
+
+  /* ===== Desktop default (week grid 6 cols) ===== */
+  @media (min-width: 768px) {
+    .week-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  }
+
+  /* ===== Mobile ===== */
+  @media (max-width: 767px) {
+    body { padding: 12px 10px; }
+    h1 { font-size: 18px; }
+    .sub { font-size: 12px; margin-bottom: 10px; }
+    .toolbar { gap: 6px; }
+    .toolbar .seg button { padding: 7px 10px; font-size: 12px; }
+    .toolbar input[type=date], .toolbar select, .toolbar .btn { font-size: 12px; padding: 6px 8px; }
+    .stat-row { gap: 6px; margin-bottom: 10px; }
+    .stat { flex: 1; min-width: 0; padding: 8px 10px; text-align: center; }
+    .stat .n { font-size: 17px; }
+    .stat .l { font-size: 10px; }
+    .day-card { padding: 12px 12px; margin-bottom: 10px; border-radius: 10px; }
+    .day-head .d { font-size: 15px; }
+    .day-head .wd { font-size: 12px; }
+    .drop { padding: 14px; }
+    .drop .ico { font-size: 18px; }
+    .drop .t { font-size: 13px; }
+    .drop .h { font-size: 11px; }
+
+    /* hide wide table on mobile, show card list instead */
+    .day-card table { display: none; }
+    .mlist { display: block; }
+
+    /* week diary: single column, horizontal scroll fallback */
+    .week-grid { display: flex; flex-direction: column; gap: 8px; }
+    .day-col { min-height: auto; padding: 10px; }
+    .day-col.today { border-width: 2px; padding: 9px; }
+    .ev { font-size: 12px; padding: 7px 8px; }
+    .ev .ep { font-size: 12.5px; }
+    .ev-del { width: 20px; height: 20px; font-size: 13px; opacity: .8; }
+    .ev:hover .ev-del { opacity: 1; }
+  }
+  @media (min-width: 768px) {
+    .mlist { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -135,6 +195,7 @@
   <button class="btn" id="nextDay">다음 ▶</button>
   <select id="filterPartner"><option value="">전체 협력사</option></select>
   <select id="filterMajor"><option value="">전체 분류</option></select>
+  <span class="sync-badge off" id="syncBadge"><span class="dot"></span><span id="syncTxt">연결 중…</span></span>
 </div>
 
 <div class="stat-row" id="statRow"></div>
@@ -152,12 +213,95 @@
 const EMBED = [{"no":"1","ph":"PH1","stage":"입고","date":"2027-01-04","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0094-H","item":"PHC 파일 자재 검수","qty":"30EA","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간+일일"},{"no":"2","ph":"PH1","stage":"검측","date":"2027-01-04","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PTW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0019-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"3","ph":"PH1","stage":"검측","date":"2027-01-04","time":"13:30:00","major":"토건","mid":"PC공사","sub":"PC설치","point":"W","partner":"류명건설","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-류명-0004-W","item":"앙카프레임 설치검측","qty":"5EA","loc":"B1F K~L / 2~3열","siteContact":"이승민 프로 010-7674-1836","partnerContact":"최범석 과장 010-6359-6831","source":"주간+일일"},{"no":"4","ph":"PH1","stage":"검측","date":"2027-01-04","time":"13:30:00","major":"토건","mid":"PC공사","sub":"PC설치","point":"W","partner":"류명건설","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-류명-0006-W","item":"PC거푸집 설치 검측","qty":"3EA","loc":"B1F K~M / 1열","siteContact":"이승민 프로 010-7674-1836","partnerContact":"최범석 과장 010-6359-6831","source":"주간+일일"},{"no":"5","ph":"PH1","stage":"검측","date":"2027-01-05","time":"10:00:00","major":"토건","mid":"방수공사","sub":"자착식 고무계 아스팔트 복합방수 시공검사(H&E)","point":"H","partner":"강우건설㈜","docno":"[매몰]검측-P5FAB2그린동-PH1-방수공사-강우-014-H","item":"부틸고무시트방수-바탕면처리","qty":"","loc":"A/1-5","siteContact":"윤민구 프로 010-9974-3938","partnerContact":"박진령 소장 010-4344-4282","source":"주간(감리)"},{"no":"6","ph":"PH1","stage":"검측","date":"2027-01-05","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 시공검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"[매몰]검측-P5FAB2그린동-PH1-파일공사-성우-0048H","item":"설치 검사","qty":"","loc":"ZONE-7,ZONE-8,ZONE-11,ZONE-12","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"7","ph":"PH1","stage":"검측","date":"2027-01-05","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 시공검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"[매몰]검측-P5FAB2그린동-PH1-파일공사-성우-0049H","item":"두부정리 검사","qty":"","loc":"ZONE-7,ZONE-8,ZONE-11,ZONE-12","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"8","ph":"PH1","stage":"입고","date":"2027-01-05","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0095-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"9","ph":"PH1","stage":"입고","date":"2027-01-06","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0096-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"10","ph":"PH1","stage":"검측","date":"2027-01-06","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PTW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0020-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"11","ph":"PH1","stage":"검측","date":"2027-01-06","time":"10:00:00","major":"건축","mid":"철근콘크리트","sub":"버림 타설 후 면검사","point":"H","partner":"진응건설","docno":"검측-P5 FAB2그린동-PH1-철근콘크리트공사-진응-0017-H","item":"버림 타설 후 면검사","qty":"","loc":"그린동 1-1존, 2-1존, 3-2존, 4-1존 A-L / 1-9열","siteContact":"박상은 프로 010-4920-0487","partnerContact":"임형빈 과장 010-6578-5852","source":"주간(감리)"},{"no":"12","ph":"PH1","stage":"입고","date":"2027-01-07","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0097-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0487","partnerContact":"김현종 차장 010-4885-3151","source":"주간(감리)"},{"no":"13","ph":"PH1","stage":"검측","date":"2027-01-07","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PCW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0021-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"14","ph":"PH1","stage":"입고","date":"2027-01-08","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0098-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0488","partnerContact":"김현종 차장 010-4885-3152","source":"주간(감리)"},{"no":"15","ph":"PH1","stage":"검측","date":"2027-01-08","time":"16:00:00","major":"건축","mid":"PC공사","sub":"PCW 설치검사(H&E)","point":"H","partner":"한성패브콘","docno":"[매몰]검측-P5FAB2그린동-PH1-PC공사-한성-0022-H","item":"PTW 설치검측","qty":"","loc":"ZONE-3","siteContact":"이승민 프로 010-7674-1836","partnerContact":"지현준 과장 010-8871-0061","source":"주간(감리)"},{"no":"16","ph":"PH1","stage":"검측","date":"2027-01-08","time":"08:30:00","major":"건축","mid":"철근콘크리트","sub":"기초 타설 전 검사","point":"H","partner":"진응건설","docno":"검측-P5 FAB2그린동-PH1-철근콘크리트공사-진응-0018-H","item":"기초 타설 전 검사","qty":"","loc":"그린동 2-1존 C-J / 1-3열","siteContact":"박상은 프로 010-4920-0487","partnerContact":"임형빈 과장 010-6578-5852","source":"주간(감리)"},{"no":"17","ph":"PH1","stage":"입고","date":"2027-01-09","time":"09:00:00","major":"건축","mid":"파일공사","sub":"PHC파일 입고검사(H&E)","point":"H","partner":"(유)성우이앤씨","docno":"입고-P5 FAB2 그린동-PH1-파일공사-성우-0099-H","item":"PHC 파일 자재 검수","qty":"","loc":"P5 FAB2 그린동","siteContact":"박상은 프로 010-4920-0489","partnerContact":"김현종 차장 010-4885-3153","source":"주간(감리)"},{"no":"18","ph":"PH1","stage":"검측","date":"2027-01-07","time":"09:00:00","major":"전기","mid":"접지","sub":"MESH접지","point":"H","partner":"대전사","docno":"[매몰]검측-P5 FAB2 그린동-PH1-접지 및 피뢰공사-대전사-0018-H","item":"MESH 접지","qty":"","loc":"9ZONE (P5 FAB2 그린동 PIT A~D / 10~15열)","siteContact":"유관용 프로 010-9521-0675","partnerContact":"김상화 부장 010-9144-0674","source":"주간(감리)"},{"no":"19","ph":"PH1","stage":"검측","date":"2027-01-07","time":"09:30:00","major":"설비","mid":"배관공사","sub":"SLEEVE","point":"W","partner":"JS플랜트","docno":"[매몰]검측-P5 FAB2 그린동-PH1-배관공사-제이에스-0001-W","item":"STS SLEEVE (EV PIT) : 1EA","qty":"","loc":"P5 FAB2 그린동 B1F A~B/2~3열","siteContact":"윤영선 프로 010-2284-6927","partnerContact":"성원빈 과장 010-2004-6722","source":"주간(감리)"}];
 
 const WD = ['일','월','화','수','목','금','토'];
+
+// ===== Firebase Realtime Database =====
+const firebaseConfig = {
+  apiKey: "AIzaSyBupd6E2NVys2rxUa3x8iI0iN5QhIRU5W0",
+  authDomain: "p5-fab2-inspection.firebaseapp.com",
+  databaseURL: "https://p5-fab2-inspection-default-rtdb.firebaseio.com",
+  projectId: "p5-fab2-inspection",
+  storageBucket: "p5-fab2-inspection.firebasestorage.app",
+  messagingSenderId: "837734543577",
+  appId: "1:837734543577:web:3afd233062b7826cf98ec8",
+  measurementId: "G-S1EV9416N6"
+};
+let db = null, dbRef = null, fbReady = false, fbSyncing = false;
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  dbRef = db.ref('inspections');
+  fbReady = true;
+} catch (e) {
+  console.warn('Firebase init failed, running offline:', e);
+}
+
+function dbKey(r) {
+  // safe key from docno (strip chars illegal in Firebase keys)
+  return (r.docno || ('no-' + Math.random().toString(36).slice(2))).replace(/[.#$/[\]]/g, '_');
+}
+
+function fbPush(row) {
+  if (!fbReady) return;
+  try { db.ref('inspections/' + dbKey(row)).set(row); } catch(e) { console.warn(e); }
+}
+function fbUpdate(row) {
+  if (!fbReady) return;
+  try { db.ref('inspections/' + dbKey(row)).update(row); } catch(e) { console.warn(e); }
+}
+function fbRemove(docno) {
+  if (!fbReady) return;
+  try { db.ref('inspections/' + dbKey({docno})).remove(); } catch(e) { console.warn(e); }
+}
+
 let state = {
   view: 'day',
   date: EMBED.length ? EMBED.map(r => r.date).sort()[0] : todayStr(),
   data: EMBED.slice(),
   uploads: []  // {name, rows, source}
 };
+
+function setSyncBadge(on, txt) {
+  const b = document.getElementById('syncBadge');
+  const t = document.getElementById('syncTxt');
+  if (!b || !t) return;
+  b.className = 'sync-badge ' + (on ? 'on' : 'off');
+  t.textContent = txt;
+}
+
+// Subscribe to DB changes (live sync)
+function startSync() {
+  if (!fbReady) { setSyncBadge(false, '오프라인 (저장 안 됨)'); render(); return; }
+  fbSyncing = true;
+  setSyncBadge(false, '연결 중…');
+  dbRef.on('value', snap => {
+    const val = snap.val();
+    setSyncBadge(true, '공유 동기화 중');
+    if (!val) {
+      // DB empty → seed with embedded data (first user initializes shared board)
+      const seed = {};
+      EMBED.forEach(r => { seed[dbKey(r)] = r; });
+      dbRef.set(seed);
+      return;
+    }
+    // replace local data with DB contents
+    const arr = Object.values(val);
+    arr.forEach(r => { if (!r.docno) return; });
+    state.data = arr.filter(r => r && r.docno);
+    // renumber
+    state.data.forEach((r, i) => r.no = String(i + 1));
+    fbSyncing = false;
+    if (!state.data.length) {
+      state.date = EMBED.map(r => r.date).sort()[0];
+    }
+    render();
+    setSyncBadge(true, '공유 동기화됨');
+  }, err => {
+    console.warn('DB listen error:', err);
+    fbSyncing = false;
+    setSyncBadge(false, '연결 실패 (오프라인)');
+    render(); // fallback to embedded
+  });
+}
 
 function todayStr() {
   const d = new Date();
@@ -245,6 +389,29 @@ function evRow(r) {
   </tr>`;
 }
 
+function evMobileCard(r) {
+  const cls = r.point === 'H' ? 'h' : 'w';
+  const stageTag = r.stage === '입고' ? '입고' : '검측';
+  const pointTag = r.point === 'H' ? 'H&E' : r.point === 'W' ? 'W 삼성' : (r.point||'-');
+  const moved = r.moved ? ' moved' : '';
+  return `<div class="mcard ${cls}${moved}" data-doc="${r.docno}">
+    <button class="ev-del mc-del" data-doc="${r.docno}" title="이 검측 삭제">×</button>
+    <div class="mc-top">
+      <span class="mc-time">${r.time || ''}</span>
+      <span class="tag ${r.point==='H'?'h':'w'}">${pointTag}</span>
+      <span class="tag ${r.stage==='입고'?'in':'ms'}">${stageTag}</span>
+      ${r.moved ? '<span class="tag moved">수정됨</span>' : ''}
+    </div>
+    <div class="mc-partner">${r.partner}</div>
+    <div class="mc-row"><span class="k">공종</span><span class="v">${r.major} / ${r.mid}${r.sub?` · ${r.sub}`:''}</span></div>
+    <div class="mc-row"><span class="k">검측</span><span class="v">${r.item}${r.qty?` (물량: ${r.qty})`:''}</span></div>
+    <div class="mc-row"><span class="k">위치</span><span class="v">${r.loc||'-'}</span></div>
+    <div class="mc-row"><span class="k">시공</span><span class="v">${r.siteContact||'-'}</span></div>
+    <div class="mc-row"><span class="k">협력사</span><span class="v">${r.partnerContact||'-'}</span></div>
+    <input type="date" class="row-date" data-doc="${r.docno}" value="${r.date}" title="날짜 변경" />
+  </div>`;
+}
+
 function renderDay() {
   const board = document.getElementById('board');
   const data = filtered();
@@ -259,7 +426,8 @@ function renderDay() {
     html += `<table>
       <thead><tr><th>시간</th><th>구분</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th><th></th></tr></thead>
       <tbody>${dayRows.map(evRow).join('')}</tbody>
-    </table>`;
+    </table>
+    <div class="mlist">${dayRows.map(evMobileCard).join('')}</div>`;
   }
   html += `</div>`;
   // Section 2: 주간 다이어리 바로 아래
@@ -343,6 +511,8 @@ function renderUploads() {
     // remove rows that came from this upload (match by docno set)
     const docset = new Set(removed.docnos);
     state.data = state.data.filter(r => !docset.has(r.docno));
+    // sync removal to Firebase
+    docset.forEach(doc => fbRemove(doc));
     render();
   }));
 }
@@ -423,6 +593,8 @@ function handleFiles(files) {
         const { rows, docnos } = parseExcel(wb, srcLabel);
         if (!rows.length) { alert('유효한 검측 데이터를 찾지 못했습니다. 양식을 확인해 주세요.'); return; }
         state.data.push(...rows);
+        // push each new row to Firebase (shared sync)
+        rows.forEach(r => fbPush(r));
         state.uploads.unshift({ name: file.name, rows: rows.length, source: srcLabel, docnos });
         render();
       } catch (err) {
@@ -462,9 +634,10 @@ document.getElementById('board').addEventListener('click', e => {
   if (!doc) return;
   const row = state.data.find(r => r.docno === doc);
   if (!row) return;
-  const msg = `이 검측을 삭제할까요?\n\n${fmtDate(row.date)} · ${row.time || ''}\n${row.partner} · ${row.major}/${row.mid}\n${row.item}`;
+  const msg = `이 검측을 삭제할까요?\n\n${fmtDate(row.date)} · ${row.time || ''}\n${row.partner} · ${row.major}/${row.mid}\n${row.item}\n\n삭제 시 다른 사용자에게도 즉시 반영됩니다.`;
   if (!confirm(msg)) return;
   state.data = state.data.filter(r => r.docno !== doc);
+  fbRemove(doc);
   // also remove from any upload that referenced it
   state.uploads.forEach(u => {
     if (u.docnos) u.docnos = u.docnos.filter(d => d !== doc);
@@ -483,7 +656,7 @@ document.getElementById('board').addEventListener('change', e => {
   if (row.date === newDate) return;
   row.date = newDate;
   row.moved = true;
-  // move selection to the new date so the user follows the row
+  fbUpdate(row);   // sync to DB
   state.date = newDate;
   document.getElementById('datePick').value = newDate;
   render();
@@ -522,6 +695,7 @@ function enableDrag() {
       if (!row || row.date === newDate) return;
       row.date = newDate;
       row.moved = true;
+      fbUpdate(row);
       render();
     });
     // click day header to jump to that date (in day view)
@@ -545,7 +719,7 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files); });
 
 document.getElementById('datePick').value = state.date;
-render();
+startSync();
 </script>
 </body>
 </html>
