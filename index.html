@@ -100,6 +100,15 @@
   .ev .et { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); }
   .ev .ep { font-weight: 600; font-size: 11.5px; margin-top: 1px; }
   .ev .ei { color: var(--text-2); font-size: 11px; }
+  .row-del, .ev-del {
+    width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 5px;
+    background: transparent; cursor: pointer; color: var(--danger); font-size: 14px;
+    line-height: 1; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .row-del:hover, .ev-del:hover { background: var(--danger-bg); border-color: var(--danger); }
+  .ev-del { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; font-size: 12px; opacity: .55; }
+  .ev { position: relative; }
+  .ev:hover .ev-del { opacity: 1; }
   @media (max-width: 900px) { .week-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -212,8 +221,10 @@ function evRow(r) {
     : '<span class="tag ms">검측</span>';
   const srcTag = r.source === '일일(명일)'
     ? '<span class="src"> · 일일</span>'
+    : r.source === '주간+일일'
+    ? '<span class="src"> · 주간+일일</span>'
     : '<span class="src"> · 주간</span>';
-  return `<tr>
+  return `<tr data-doc="${r.docno}">
     <td class="time">${r.time || ''}</td>
     <td>${stageTag} ${pointTag}</td>
     <td><div>${r.major} / ${r.mid}</div><div style="color:var(--text-2);font-size:11.5px">${r.sub}</div></td>
@@ -221,6 +232,7 @@ function evRow(r) {
     <td><div>${r.item}</div>${r.qty?`<div style="font-size:11px;color:var(--text-2)">물량: ${r.qty}</div>`:''}</td>
     <td class="loc">${r.loc||''}</td>
     <td style="font-size:11px;color:var(--text-2)">${r.siteContact||''}${srcTag}</td>
+    <td><button class="row-del" data-doc="${r.docno}" title="이 검측 삭제">×</button></td>
   </tr>`;
 }
 
@@ -244,7 +256,7 @@ function renderDay() {
     html += `<div class="day-card">
       <div class="day-head"><span class="d">${fmtDate(sel)}</span><span class="wd">${label}</span><span class="cnt">${rows.length}건</span></div>
       <table>
-        <thead><tr><th>시간</th><th>구분</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th></tr></thead>
+        <thead><tr><th>시간</th><th>구분</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th><th></th></tr></thead>
         <tbody>${rows.map(evRow).join('')}</tbody>
       </table>
     </div>`;
@@ -278,6 +290,7 @@ function renderWeek() {
         const cls = r.point === 'H' ? 'h' : 'w';
         const stageTag = r.stage === '입고' ? '입고' : '검측';
         return `<div class="ev ${cls}">
+          <button class="ev-del" data-doc="${r.docno}" title="이 검측 삭제">×</button>
           <div class="et">${r.time || ''} · ${stageTag} · ${r.point}</div>
           <div class="ep">${r.partner}</div>
           <div class="ei">${r.major}/${r.mid} · ${r.item}</div>
@@ -415,6 +428,25 @@ document.getElementById('nextDay').addEventListener('click', () => {
 });
 document.getElementById('filterPartner').addEventListener('change', render);
 document.getElementById('filterMajor').addEventListener('change', render);
+
+// Row-level delete (event delegation for both day-table and week-diary)
+document.getElementById('board').addEventListener('click', e => {
+  const b = e.target.closest('.row-del, .ev-del');
+  if (!b) return;
+  const doc = b.dataset.doc;
+  if (!doc) return;
+  const row = state.data.find(r => r.docno === doc);
+  if (!row) return;
+  const msg = `이 검측을 삭제할까요?\n\n${fmtDate(row.date)} · ${row.time || ''}\n${row.partner} · ${row.major}/${row.mid}\n${row.item}`;
+  if (!confirm(msg)) return;
+  state.data = state.data.filter(r => r.docno !== doc);
+  // also remove from any upload that referenced it
+  state.uploads.forEach(u => {
+    if (u.docnos) u.docnos = u.docnos.filter(d => d !== doc);
+  });
+  state.uploads = state.uploads.filter(u => (u.docnos ? u.docnos.length : u.rows) > 0);
+  render();
+});
 
 const drop = document.getElementById('drop');
 drop.addEventListener('click', () => {
