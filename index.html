@@ -91,6 +91,8 @@
   .week-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
   .day-col { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-height: 200px; }
   .day-col.today { border-color: var(--accent); border-width: 2px; padding: 9px; }
+  .day-col.selected { box-shadow: 0 0 0 2px var(--accent) inset; }
+  .day-col .dh { cursor: pointer; }
   .day-col .dh { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; }
   .day-col .dh .wd { font-size: 11px; color: var(--text-3); font-weight: 400; }
   .day-col .dh .c { font-size: 11px; color: var(--text-3); }
@@ -109,6 +111,12 @@
   .ev-del { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; font-size: 12px; opacity: .55; }
   .ev { position: relative; }
   .ev:hover .ev-del { opacity: 1; }
+  .ev[draggable="true"] { cursor: grab; }
+  .ev[draggable="true"].dragging { opacity: .4; cursor: grabbing; }
+  .day-col.dragover { background: var(--accent-bg); border-color: var(--accent); }
+  .ev.moved, tr.moved-row { outline: 2px dashed var(--warn); outline-offset: -2px; }
+  .tag.moved { background: var(--warn-bg); color: var(--warn); }
+  .row-date { display: block; margin-top: 3px; font-size: 11px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: #fafbfc; color: var(--text-2); }
   @media (max-width: 900px) { .week-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -224,9 +232,10 @@ function evRow(r) {
     : r.source === '주간+일일'
     ? '<span class="src"> · 주간+일일</span>'
     : '<span class="src"> · 주간</span>';
-  return `<tr data-doc="${r.docno}">
-    <td class="time">${r.time || ''}</td>
-    <td>${stageTag} ${pointTag}</td>
+  const movedTag = r.moved ? ' <span class="tag moved">수정됨</span>' : '';
+  return `<tr data-doc="${r.docno}" class="${r.moved?'moved-row':''}">
+    <td class="time">${r.time || ''}<input type="date" class="row-date" data-doc="${r.docno}" value="${r.date}" title="날짜 변경" /></td>
+    <td>${stageTag} ${pointTag}${movedTag}</td>
     <td><div>${r.major} / ${r.mid}</div><div style="color:var(--text-2);font-size:11.5px">${r.sub}</div></td>
     <td><div class="partner">${r.partner}</div><div style="font-size:11px;color:var(--text-3)">${r.partnerContact||''}</div></td>
     <td><div>${r.item}</div>${r.qty?`<div style="font-size:11px;color:var(--text-2)">물량: ${r.qty}</div>`:''}</td>
@@ -241,33 +250,36 @@ function renderDay() {
   const data = filtered();
   const sel = state.date;
   const dayRows = data.filter(r => r.date === sel).sort((a,b) => (a.time||'').localeCompare(b.time||''));
+  // Section 1: 일일검측보고(감리입회) — single consolidated card
+  let html = `<div class="day-card">
+    <div class="day-head"><span class="d">${fmtDate(sel)}</span><span class="wd">일일검측보고(감리입회)</span><span class="cnt">${dayRows.length}건</span></div>`;
   if (dayRows.length === 0) {
-    board.innerHTML = `<div class="empty">선택한 날짜(${fmtDate(sel)})에 등록된 검측이 없습니다.<br>다른 날짜를 선택하거나 엑셀을 올려 주세요.</div>`;
-    return;
+    html += `<div class="empty" style="border:0;padding:14px 0">선택한 날짜에 등록된 검측이 없습니다. 다른 날짜를 선택하거나 엑셀을 올려 주세요.</div>`;
+  } else {
+    html += `<table>
+      <thead><tr><th>시간</th><th>구분</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th><th></th></tr></thead>
+      <tbody>${dayRows.map(evRow).join('')}</tbody>
+    </table>`;
   }
-  // group by source for sub-sections (사전/감리 concept)
-  const bySrc = { '주간(감리)': [], '주간+일일': [], '일일(명일)': [], '일일(사전)': [] };
-  dayRows.forEach(r => { bySrc[r.source] = bySrc[r.source] || []; bySrc[r.source].push(r); });
-  let html = '';
-  ['주간(감리)','주간+일일','일일(명일)','일일(사전)'].forEach(src => {
-    const rows = bySrc[src];
-    if (!rows || !rows.length) return;
-    const label = src === '주간+일일' ? '주간+일일 (통합)' : src;
-    html += `<div class="day-card">
-      <div class="day-head"><span class="d">${fmtDate(sel)}</span><span class="wd">${label}</span><span class="cnt">${rows.length}건</span></div>
-      <table>
-        <thead><tr><th>시간</th><th>구분</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th><th></th></tr></thead>
-        <tbody>${rows.map(evRow).join('')}</tbody>
-      </table>
-    </div>`;
-  });
-  board.innerHTML = html;
+  html += `</div>`;
+  // Section 2: 주간 다이어리 바로 아래
+  html += `<div class="day-card"><div class="day-head"><span class="d">주간 다이어리</span><span class="wd">${weekRange(sel)}</span></div>`;
+  board.innerHTML = html + renderWeekInner(data, sel) + '</div>';
+  enableDrag();
 }
 
-function renderWeek() {
-  const board = document.getElementById('board');
-  const data = filtered();
-  const sel = parseYmd(state.date);
+function weekRange(selStr) {
+  const sel = parseYmd(selStr);
+  const day = sel.getDay();
+  const monday = new Date(sel);
+  monday.setDate(sel.getDate() - ((day + 6) % 7));
+  const sat = new Date(monday);
+  sat.setDate(monday.getDate() + 5);
+  return `${monday.getMonth()+1}/${monday.getDate()}(${WD[monday.getDay()]}) ~ ${sat.getMonth()+1}/${sat.getDate()}(${WD[sat.getDay()]})`;
+}
+
+function renderWeekInner(data, selStr) {
+  const sel = parseYmd(selStr);
   // Monday of that week
   const day = sel.getDay();
   const monday = new Date(sel);
@@ -284,22 +296,35 @@ function renderWeek() {
     const ds = ymd(d);
     const rows = data.filter(r => r.date === ds).sort((a,b) => (a.time||'').localeCompare(b.time||''));
     const isToday = ds === today;
-    html += `<div class="day-col ${isToday?'today':''}">
+    const isSel = ds === state.date;
+    html += `<div class="day-col ${isToday?'today':''} ${isSel?'selected':''}" data-date="${ds}">
       <div class="dh"><span>${d.getMonth()+1}/${d.getDate()} <span class="wd">${WD[d.getDay()]}요일</span></span><span class="c">${rows.length}건</span></div>
       ${rows.map(r => {
         const cls = r.point === 'H' ? 'h' : 'w';
         const stageTag = r.stage === '입고' ? '입고' : '검측';
-        return `<div class="ev ${cls}">
+        const moved = r.moved ? ' moved' : '';
+        return `<div class="ev ${cls}${moved}" draggable="true" data-doc="${r.docno}">
           <button class="ev-del" data-doc="${r.docno}" title="이 검측 삭제">×</button>
-          <div class="et">${r.time || ''} · ${stageTag} · ${r.point}</div>
+          <div class="et">${r.time || ''} · ${stageTag} · ${r.point}${r.moved?' · 수정됨':''}</div>
           <div class="ep">${r.partner}</div>
           <div class="ei">${r.major}/${r.mid} · ${r.item}</div>
         </div>`;
-      }).join('') || '<div style="color:var(--text-3);font-size:11.5px;padding:4px 0">일정 없음</div>'}
+      }).join('') || '<div class="ev-empty" style="color:var(--text-3);font-size:11.5px;padding:4px 0">일정 없음</div>'}
     </div>`;
   });
   html += '</div>';
+  return html;
+}
+
+function renderWeek() {
+  const board = document.getElementById('board');
+  const data = filtered();
+  const sel = state.date;
+  let html = `<div class="day-card"><div class="day-head"><span class="d">주간 다이어리</span><span class="wd">${weekRange(sel)}</span></div>`;
+  html += renderWeekInner(data, sel);
+  html += '</div>';
   board.innerHTML = html;
+  enableDrag();
 }
 
 function renderUploads() {
@@ -447,6 +472,66 @@ document.getElementById('board').addEventListener('click', e => {
   state.uploads = state.uploads.filter(u => (u.docnos ? u.docnos.length : u.rows) > 0);
   render();
 });
+
+// Inline date change in day view
+document.getElementById('board').addEventListener('change', e => {
+  if (!e.target.classList.contains('row-date')) return;
+  const doc = e.target.dataset.doc;
+  const newDate = e.target.value;
+  const row = state.data.find(r => r.docno === doc);
+  if (!row || !newDate) return;
+  if (row.date === newDate) return;
+  row.date = newDate;
+  row.moved = true;
+  // move selection to the new date so the user follows the row
+  state.date = newDate;
+  document.getElementById('datePick').value = newDate;
+  render();
+});
+
+// Drag-and-drop in week diary
+function enableDrag() {
+  const board = document.getElementById('board');
+  if (!board.querySelector('.ev[draggable="true"]')) return;
+  let dragDoc = null;
+  board.querySelectorAll('.ev[draggable="true"]').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      dragDoc = el.dataset.doc;
+      el.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    el.addEventListener('dragend', () => {
+      el.classList.remove('dragging');
+      board.querySelectorAll('.day-col').forEach(c => c.classList.remove('dragover'));
+      dragDoc = null;
+    });
+  });
+  board.querySelectorAll('.day-col').forEach(col => {
+    col.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      col.classList.add('dragover');
+    });
+    col.addEventListener('dragleave', () => col.classList.remove('dragover'));
+    col.addEventListener('drop', e => {
+      e.preventDefault();
+      col.classList.remove('dragover');
+      if (!dragDoc) return;
+      const newDate = col.dataset.date;
+      const row = state.data.find(r => r.docno === dragDoc);
+      if (!row || row.date === newDate) return;
+      row.date = newDate;
+      row.moved = true;
+      render();
+    });
+    // click day header to jump to that date (in day view)
+    col.querySelector('.dh').addEventListener('click', () => {
+      state.date = col.dataset.date;
+      document.getElementById('datePick').value = state.date;
+      if (state.view === 'day') render();
+    });
+  });
+}
 
 const drop = document.getElementById('drop');
 drop.addEventListener('click', () => {
