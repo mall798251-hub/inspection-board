@@ -364,9 +364,9 @@ function renderFilters() {
 
 function evRow(r) {
   const pointTag = r.point === 'H'
-    ? '<span class="tag h">H&E 협력사</span>'
+    ? '<span class="tag h">H 감리필수</span>'
     : r.point === 'W'
-    ? '<span class="tag w">W 삼성</span>'
+    ? '<span class="tag w">W 시공사입회+감리</span>'
     : `<span class="tag ms">${r.point||'-'}</span>`;
   const stageTag = r.stage === '입고'
     ? '<span class="tag in">입고</span>'
@@ -392,7 +392,7 @@ function evRow(r) {
 function evMobileCard(r) {
   const cls = r.point === 'H' ? 'h' : 'w';
   const stageTag = r.stage === '입고' ? '입고' : '검측';
-  const pointTag = r.point === 'H' ? 'H&E' : r.point === 'W' ? 'W 삼성' : (r.point||'-');
+  const pointTag = r.point === 'H' ? '감리필수' : r.point === 'W' ? '시공사입회+감리' : (r.point||'-');
   const moved = r.moved ? ' moved' : '';
   return `<div class="mcard ${cls}${moved}" data-doc="${r.docno}">
     <button class="ev-del mc-del" data-doc="${r.docno}" title="이 검측 삭제">×</button>
@@ -424,7 +424,7 @@ function renderDay() {
     html += `<div class="empty" style="border:0;padding:14px 0">선택한 날짜에 등록된 검측이 없습니다. 다른 날짜를 선택하거나 엑셀을 올려 주세요.</div>`;
   } else {
     html += `<table>
-      <thead><tr><th>시간</th><th>구분</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th><th></th></tr></thead>
+      <thead><tr><th>시간</th><th>입회점</th><th>공종</th><th>협력사</th><th>검측사항</th><th>위치</th><th>시공담당</th><th></th></tr></thead>
       <tbody>${dayRows.map(evRow).join('')}</tbody>
     </table>
     <div class="mlist">${dayRows.map(evMobileCard).join('')}</div>`;
